@@ -1,0 +1,115 @@
+{
+  "app_type": "Government Enterprise HR Dashboard (SaaS)",
+  "theme": "Light theme centered around High-End Glassmorphism",
+  "design_philosophy": "A modern, authoritative, and frictionless HR management system tailored for an Arab aviation authority. It balances the strict hierarchy and trust of a government entity with the lightweight, premium feel of glassmorphism. The UI must be explicitly designed for RTL (Right-to-Left) reading patterns.",
+  "typography": {
+    "fonts": {
+      "heading": "'Tajawal', sans-serif",
+      "body": "'Cairo', sans-serif"
+    },
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl font-bold tracking-tight text-slate-900",
+      "h2": "text-2xl sm:text-3xl font-bold text-slate-800",
+      "h3": "text-xl sm:text-2xl font-semibold text-slate-800",
+      "h4": "text-lg font-semibold text-slate-700",
+      "body": "text-base leading-relaxed text-slate-600",
+      "small": "text-sm text-slate-500",
+      "label": "text-xs font-bold uppercase tracking-[0.1em] text-slate-500"
+    },
+    "instructions": "Import both fonts via Google Fonts. Tajawal provides a slightly rounded, modern structural feel perfect for headings. Cairo is highly legible for dense Arabic data (tables, forms). Ensure tight line-heights (leading-none/tight) for Arabic headings to prevent excessive vertical gaps."
+  },
+  "colors": {
+    "primary": {
+      "DEFAULT": "#005B96",
+      "foreground": "#FFFFFF",
+      "hover": "#004B7C",
+      "description": "Aviation Blue - signifies authority, trust, and the sky."
+    },
+    "secondary": {
+      "DEFAULT": "#D4AF37",
+      "foreground": "#FFFFFF",
+      "hover": "#B3922E",
+      "description": "Government Gold - subtle accent for high-priority elements."
+    },
+    "background": {
+      "DEFAULT": "#F0F4F8",
+      "description": "Very soft blue-gray off-white to allow glass cards to pop."
+    },
+    "surface": {
+      "glass": "bg-white/70 backdrop-blur-xl border border-white/40",
+      "glass_dense": "bg-white/90 backdrop-blur-md border border-white/50",
+      "glass_dark": "bg-slate-900/60 backdrop-blur-xl border border-white/10"
+    },
+    "status": {
+      "success": "#10B981",
+      "warning": "#F59E0B",
+      "danger": "#EF4444",
+      "info": "#3B82F6"
+    }
+  },
+  "visual_enhancers": {
+    "glassmorphism": {
+      "container": "Use bg-white/70 with backdrop-blur-xl for main structural cards and the sidebar.",
+      "borders": "Must have 1px solid white/40 or white/50 border to create the 'milled crystal' edge.",
+      "shadows": "Use soft ambient shadows: shadow-[0_8px_32px_rgba(0,0,0,0.04)]."
+    },
+    "radii": {
+      "cards": "rounded-3xl (24px) for main dashboard panels",
+      "buttons_inputs": "rounded-2xl (16px) or pill-shaped (rounded-full)",
+      "inner_elements": "rounded-xl (12px) for items inside larger cards"
+    },
+    "background_texture": "Instead of a flat background, use a subtle mesh gradient or a massive blurred abstract circle in the background (e.g., a massive 500px blur of pale blue and soft gold) behind the glass panels."
+  },
+  "layouts": {
+    "rtl_guidelines": {
+      "global": "Set dir='rtl' on the root HTML tag. Tailwind's logical properties (ms-, me-, ps-, pe-) MUST be used instead of ml-, mr-, pl-, pr- to ensure perfect RTL flow.",
+      "sidebar": "The fixed sidebar MUST be on the right side of the screen.",
+      "icons": "Use 'transform scale-x-[-1]' or standard RTL flipping techniques for directional icons (e.g., arrows, chevrons) from lucide-react."
+    },
+    "dashboard_grid": "Use a Bento-style dense grid for KPIs. Example: grid-cols-1 md:grid-cols-3 lg:grid-cols-4 with gap-6. Keep spacing generous (p-6 or p-8 inside glass cards)."
+  },
+  "motion": {
+    "hover": "Subtle vertical lift (-translate-y-1) and increased shadow/border opacity for interactive glass cards.",
+    "page_transitions": "Smooth fade and slight slide-up for tab or page switching.",
+    "buttons": "Active state should scale down slightly (active:scale-95). Do not use 'transition-all', use specific properties (transition-transform, transition-colors)."
+  },
+  "component_instructions": {
+    "sidebar": "Fixed on the right, glassmorphism style (bg-white/70, backdrop-blur-xl, border-l border-white/40). Contains navigation links, user profile snippet.",
+    "top_navbar": "Sticky at the top, transparent until scrolled, then becomes glass. Holds Search, Notifications (Bell), and Logout.",
+    "kpi_cards": "Glass cards with rounded-3xl, displaying metrics like 'رصيد الإجازات' (Leave Balance). Add a subtle background icon in the card.",
+    "data_tables": "For the Audit Log and Employee list. Use Shadcn tables but customize the wrapper to be a glass card. Row hovers should be bg-white/40.",
+    "forms": "Leave Request Form: Use Shadcn form components (Input, Select, Textarea). Inputs should have a solid bg (bg-white/80) inside the glass card to ensure high legibility of user-typed text. Add Shadcn Calendar for date selection.",
+    "modals_dialogs": "Use for Approval/Rejection flows. Must use high-blur glass overlays (bg-slate-900/40 backdrop-blur-sm) with a crisp glass modal card."
+  },
+  "media": {
+    "image_urls": {
+      "login_background": {
+        "url": "https://images.unsplash.com/photo-1723059518530-1feec72f2771",
+        "description": "Modern airport control tower at sunset. Use this as a dramatic background for the Login Page. Apply a dark or blurred overlay so the login glass card pops.",
+        "category": "backgrounds"
+      },
+      "user_avatars": {
+        "url_1": "https://images.pexels.com/photos/8939057/pexels-photo-8939057.jpeg",
+        "url_2": "https://images.pexels.com/photos/8939105/pexels-photo-8939105.jpeg",
+        "description": "Professional Arab businessmen in office settings. Use for dummy data in employee lists, org charts, or user profiles.",
+        "category": "avatars"
+      }
+    }
+  },
+  "accessibility": {
+    "contrast": "Ensure Arabic text against glass backgrounds has at least 4.5:1 contrast. If the background image bleeds through and reduces contrast, increase the opacity of the white glass (e.g., bg-white/90).",
+    "focus": "All interactive elements must have focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2."
+  },
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "You are building a React (JS) application using Tailwind CSS and Shadcn UI.",
+    "RTL IS CRITICAL: Always use dir='rtl' on main containers and logical CSS properties (e.g., ms-4 instead of ml-4, pe-4 instead of pr-4).",
+    "Font Integration: Ensure Tajawal (Headings) and Cairo (Body) are imported via next/font or Google Fonts in the HTML/CSS.",
+    "Do NOT use complete 'transparent' backgrounds for interactive surfaces (like dropdowns). Always use glassmorphism (bg-white/70 + backdrop-blur) or solid colors.",
+    "Add data-testid attributes to ALL interactive and key informational elements (e.g., data-testid='login-submit-button', data-testid='leave-balance').",
+    "Use 'sonner' for toast notifications.",
+    "Use lucide-react for icons. Remember to flip directional icons (arrows) horizontally for RTL contexts.",
+    "Avoid generic, boring layouts. Implement the glassmorphism aesthetic strictly: borders must be crisp (white/40), blurs must be high (xl or 2xl), and corners must be large (rounded-2xl or 3xl).",
+    "Never use raw HTML <select> or <input type='date'>. Always use Shadcn Select and Shadcn Calendar/Popover.",
+    "Avoid the generic 'AI slop' look by introducing subtle background textures (like a faint mesh gradient) behind the glass panels."
+  ]
+}
