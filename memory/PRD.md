@@ -23,6 +23,7 @@
 ### Iteration 5 (2026-07-30)
 - ✅ **Attendance simplified**: Removed manual check-in. Only check-out remains. Submitting any leave request auto-registers check-out at the same moment (source="طلب_إجازة"), verified via curl + screenshot.
 - ✅ **Dynamic leave types**: Admin can add/delete custom leave types from Settings page. Default 5 are locked. `LeaveType` enum removed from request models; validated dynamically. Deletion blocked when type is in use. Verified via curl (add/duplicate/delete-default/delete-used/delete-unused) + screenshot.
+- ✅ **Dropdown fix**: Fixed Radix Select rendering inside Dialogs (removed buggy Viewport `h-[var(--radix-select-trigger-height)]`, bumped z-50→z-[100], bg-popover→bg-white, cursor pointer + better hover). Applied globally through `select.jsx`, `popover.jsx`, `dropdown-menu.jsx`. Testing agent confirmed items now render on separate 36px rows with opaque background across MyLeaves, Employees, Reports, Settings pages (100% frontend success).
 
 ### Iteration 4 (5 new features)
 - ✅ **Attendance/Zamniya**: Live clock (Arabic locale) + check-in/check-out + attendance history + notes + fingerprint verification field (ready for Hikvision)
