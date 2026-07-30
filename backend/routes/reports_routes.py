@@ -134,6 +134,76 @@ def _ar(text):
     except Exception:
         return str(text)
 
+
+def _register_arabic_font():
+    amiri_path = "/app/backend/fonts/Amiri-Regular.ttf"
+    amiri_bold_path = "/app/backend/fonts/Amiri-Bold.ttf"
+    font_name = "Helvetica"
+    bold_font = "Helvetica-Bold"
+    if os.path.exists(amiri_path):
+        try:
+            pdfmetrics.registerFont(TTFont("Amiri", amiri_path))
+            font_name = "Amiri"
+            if os.path.exists(amiri_bold_path):
+                pdfmetrics.registerFont(TTFont("Amiri-Bold", amiri_bold_path))
+                bold_font = "Amiri-Bold"
+            else:
+                bold_font = "Amiri"
+        except Exception:
+            pass
+    return font_name, bold_font
+
+
+async def _resolve_logo_path(db) -> Optional[str]:
+    settings = await db.settings.find_one({"id": "app_settings"}, {"_id": 0}) or {}
+    logo_url = settings.get("logo_url", "/logo.jpg")
+    # Uploaded logos live in /app/uploads; default lives in /app/frontend/public
+    if logo_url.startswith("/uploads/"):
+        p = os.path.join("/app", logo_url.lstrip("/"))
+    else:
+        p = os.path.join("/app/frontend/public", logo_url.lstrip("/"))
+    return p if os.path.exists(p) else None
+
+
+async def _draw_header(c, width, height, db, font_name, bold_font, title: str, subtitle_lines: list):
+    """Draw the company logo + name + report title. Returns the y position below the header."""
+    settings = await db.settings.find_one({"id": "app_settings"}, {"_id": 0}) or {}
+    company_name = settings.get("company_name", "الشركة العامة لإدارة المطارات والملاحة الجوية")
+
+    logo_path = await _resolve_logo_path(db)
+    top = height - 30
+
+    # Logo on the top-left corner (RTL: right for Arabic, but logo usually on the outer edge)
+    if logo_path:
+        try:
+            c.drawImage(logo_path, 40, top - 70, width=70, height=70, preserveAspectRatio=True, mask='auto')
+        except Exception:
+            pass
+
+    # Company name (right side)
+    c.setFillColorRGB(0, 0.36, 0.59)
+    c.setFont(bold_font, 15)
+    c.drawRightString(width - 40, top - 15, _ar(company_name))
+    # Report title
+    c.setFillColorRGB(0.12, 0.16, 0.22)
+    c.setFont(bold_font, 18)
+    c.drawRightString(width - 40, top - 42, _ar(title))
+    # Subtitle lines
+    c.setFillColorRGB(0.29, 0.33, 0.4)
+    c.setFont(font_name, 10)
+    sy = top - 62
+    for line in subtitle_lines:
+        c.drawRightString(width - 40, sy, _ar(line))
+        sy -= 15
+
+    # Divider line
+    c.setStrokeColorRGB(0, 0.36, 0.59)
+    c.setLineWidth(1.2)
+    divider_y = top - 82
+    c.line(40, divider_y, width - 40, divider_y)
+    c.setFillColorRGB(0, 0, 0)  # reset
+    return divider_y - 20
+
 @router.get("/attendance/monthly")
 async def monthly_attendance(request: Request, month: Optional[str] = None):
     db = request.state.db
@@ -193,37 +263,29 @@ async def monthly_attendance_pdf(request: Request, month: Optional[str] = None):
     # Reuse aggregation
     data = await monthly_attendance(request, month)
 
-    amiri_path = "/app/backend/fonts/Amiri-Regular.ttf"
-    amiri_bold_path = "/app/backend/fonts/Amiri-Bold.ttf"
-    font_name = "Helvetica"
-    bold_font = "Helvetica-Bold"
-    if os.path.exists(amiri_path):
-        try:
-            pdfmetrics.registerFont(TTFont("Amiri", amiri_path))
-            font_name = "Amiri"
-            if os.path.exists(amiri_bold_path):
-                pdfmetrics.registerFont(TTFont("Amiri-Bold", amiri_bold_path))
-                bold_font = "Amiri-Bold"
-            else:
-                bold_font = "Amiri"
-        except Exception:
-            pass
+    font_name, bold_font = _register_arabic_font()
 
     output = io.BytesIO()
     c = canvas.Canvas(output, pagesize=A4)
     width, height = A4
 
-    c.setFont(bold_font, 20)
-    c.drawRightString(width - 40, height - 50, _ar(f"تقرير الحضور الشهري - {month}"))
-    c.setFont(font_name, 11)
-    c.drawRightString(width - 40, height - 75, _ar(f"تاريخ الإصدار: {datetime.now().strftime('%Y-%m-%d %H:%M')}"))
-    c.drawRightString(width - 40, height - 92, _ar(f"إجمالي السجلات: {data['total_records']}"))
+    y = await _draw_header(
+        c, width, height, db, font_name, bold_font,
+        title=f"تقرير الحضور الشهري - {month}",
+        subtitle_lines=[
+            f"تاريخ الإصدار: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+            f"إجمالي السجلات: {data['total_records']}"
+        ]
+    )
 
-    y = height - 130
     for grp in data["groups"]:
         if y < 100:
             c.showPage()
-            y = height - 60
+            y = await _draw_header(
+                c, width, height, db, font_name, bold_font,
+                title=f"تقرير الحضور الشهري - {month}",
+                subtitle_lines=[]
+            )
         # Employee header
         c.setFillColorRGB(0, 0.36, 0.59)
         c.rect(30, y - 5, width - 60, 26, fill=True, stroke=False)
@@ -263,61 +325,51 @@ async def export_pdf(request: Request, employee_id: Optional[str] = None, start_
     if user.role not in REPORT_ROLES:
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
     leaves = await _filter_leaves(db, employee_id, start_date, end_date, status)
-    
-    # Try to register Amiri font for Arabic support, fall back to DejaVu
-    amiri_path = "/app/backend/fonts/Amiri-Regular.ttf"
-    amiri_bold_path = "/app/backend/fonts/Amiri-Bold.ttf"
-    font_name = "Helvetica"
-    bold_font = "Helvetica-Bold"
-    
-    if os.path.exists(amiri_path):
-        try:
-            pdfmetrics.registerFont(TTFont("Amiri", amiri_path))
-            font_name = "Amiri"
-            if os.path.exists(amiri_bold_path):
-                pdfmetrics.registerFont(TTFont("Amiri-Bold", amiri_bold_path))
-                bold_font = "Amiri-Bold"
-            else:
-                bold_font = "Amiri"
-        except Exception:
-            pass
-    
+
+    font_name, bold_font = _register_arabic_font()
+
     output = io.BytesIO()
     c = canvas.Canvas(output, pagesize=A4)
     width, height = A4
-    
-    c.setFont(bold_font, 20)
-    c.drawRightString(width - 40, height - 50, _ar("تقرير الإجازات"))
-    c.setFont(font_name, 11)
-    c.drawRightString(width - 40, height - 75, _ar(f"تاريخ الإصدار: {datetime.now().strftime('%Y-%m-%d %H:%M')}"))
-    c.drawRightString(width - 40, height - 92, _ar(f"إجمالي الطلبات: {len(leaves)}"))
-    
-    y = height - 130
+
+    y = await _draw_header(
+        c, width, height, db, font_name, bold_font,
+        title="تقرير الإجازات",
+        subtitle_lines=[
+            f"تاريخ الإصدار: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+            f"إجمالي الطلبات: {len(leaves)}"
+        ]
+    )
+
     c.setFillColorRGB(0, 0.36, 0.59)
     c.rect(30, y - 5, width - 60, 22, fill=True, stroke=False)
     c.setFillColorRGB(1, 1, 1)
     c.setFont(font_name, 10)
-    
+
     headers = ["الحالة", "الأيام", "إلى", "من", "النوع", "الموظف"]
     x_positions = [70, 130, 200, 285, 370, 470]
     for x_pos, h in zip(x_positions, headers):
         c.drawString(x_pos, y + 3, _ar(h))
-    
+
     c.setFillColorRGB(0, 0, 0)
     y -= 25
     for leave in leaves:
         if y < 60:
             c.showPage()
-            y = height - 60
+            y = await _draw_header(
+                c, width, height, db, font_name, bold_font,
+                title="تقرير الإجازات",
+                subtitle_lines=[]
+            )
             c.setFont(font_name, 10)
-        c.drawString(70, y, _ar(leave.get("status", "")))
+        c.drawString(70, y, _ar(str(leave.get("status", "")).replace("_", " ")))
         c.drawString(130, y, str(leave.get("days_count", 0)))
         c.drawString(200, y, leave.get("end_date", ""))
         c.drawString(285, y, leave.get("start_date", ""))
-        c.drawString(370, y, _ar(leave.get("leave_type", "")))
+        c.drawString(370, y, _ar(str(leave.get("leave_type", "")).replace("_", " ")))
         c.drawString(470, y, _ar(leave.get("employee_name", "")[:25]))
         y -= 20
-    
+
     c.save()
     output.seek(0)
     return StreamingResponse(

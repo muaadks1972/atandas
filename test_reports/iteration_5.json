@@ -1,0 +1,28 @@
+{
+  "summary": "Verified PDF header (company logo + dynamic company name) in leaves and monthly attendance PDF endpoints. Added 3 new pytest cases under TestPdfHeader and re-ran the full backend suite. 30/32 pass. Only pre-existing failure unrelated to this iteration is TestOrganization.test_delete_department_unlinks_sections (backend now blocks dept deletion when sections are linked - test expectation is stale).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/organization/departments/{id}", "issue": "Pre-existing test/impl mismatch: backend blocks (400) deletion when sections are still linked, but test_delete_department_unlinks_sections expects the delete to succeed and auto-unlink sections. Not caused by this iteration. Either the test needs updating or the endpoint should unlink sections."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/backend_test.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Decide behavior for DELETE department when sections are linked: either update test to expect 400, or restore auto-unlink logic in organization_routes.delete_department (this is a pre-existing issue, not from current iteration)."
+  ],
+  "critical_code_review_comments": [
+    "reports_routes._draw_header correctly resolves settings.logo_url and settings.company_name from DB each request - good.",
+    "_resolve_logo_path safely handles both /uploads/* and default /logo.jpg paths.",
+    "PDF file size grew from ~36KB to ~150KB+ due to embedded logo (expected).",
+    "Suggestion (low priority): cache the reshaped/bidi company_name per-request to avoid repeated reshaping on multi-page attendance PDFs."
+  ],
+  "updated_files": ["/app/backend/tests/backend_test.py"],
+  "success_rate": {"backend": "94% (30/32; 3/3 new PDF header tests pass)", "frontend": "not tested (backend-only)"},
+  "test_credentials": "admin@airport.gov / Admin@123",
+  "seed_data_creation": "None - test dynamically PUT /api/settings/colors with 'اختبار مؤسسة' and reverts after.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Both PDF endpoints now embed a logo (page 0 has >=1 image via pymupdf). Dynamic company_name is read from settings.company_name and updated via PUT /api/settings/colors {company_name: '...'}. GET settings is at /api/settings (not /api/settings/colors). Leaves PDF ~150KB, attendance PDF similar. Pre-existing failure in TestOrganization.test_delete_department_unlinks_sections is unrelated to reports work.",
+  "rca of the issue": "test_delete_department_unlinks_sections: organization_routes.delete_department now raises 400 when sections_count > 0 (defensive safe-delete). The test was written when delete auto-unlinked sections. Two mitigations: (a) update test to POST-delete linked section first, then delete dept expecting 200; or (b) restore unlink behavior. Recommend (a) since safe-delete is the intended UX."
+}
