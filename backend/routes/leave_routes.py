@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request, UploadFile, File
+from pydantic import BaseModel
 from models import LeaveRequestCreate, LeaveRequestResponse, ApprovalRequest, LeaveStatus, UserRole
 from routes.auth_routes import get_current_user
 from utils import log_audit, create_notification
@@ -293,3 +294,149 @@ async def approve_or_reject_request(
     )
     
     return {"message": "تم تحديث حالة الطلب بنجاح", "status": new_status}
+
+
+class ExtendRequest(BaseModel):
+    new_end_date: str
+    additional_days: int
+    reason: str
+
+class CancelRequest(BaseModel):
+    reason: Optional[str] = None
+
+class OnBehalfLeaveRequest(BaseModel):
+    employee_id: str
+    leave_type: str
+    start_date: str
+    end_date: str
+    days_count: int
+    reason: str
+    order_number: Optional[str] = None
+    destination: Optional[str] = None
+
+@router.post("/{request_id}/extend")
+async def extend_leave(request_id: str, data: ExtendRequest, request: Request):
+    db = request.state.db
+    user = await get_current_user(request)
+    
+    leave_req = await db.leave_requests.find_one({"id": request_id, "employee_id": user.id}, {"_id": 0})
+    if not leave_req:
+        raise HTTPException(status_code=404, detail="الطلب غير موجود")
+    if leave_req["status"] != LeaveStatus.APPROVED_FINAL.value:
+        raise HTTPException(status_code=400, detail="لا يمكن تمديد إجازة غير معتمدة")
+    
+    # Create a new leave request for the extension (goes through approval)
+    new_id = str(uuid.uuid4())
+    original_end = leave_req["end_date"]
+    now = datetime.now(timezone.utc).isoformat()
+    ext_request = {
+        "id": new_id,
+        "employee_id": user.id,
+        "leave_type": leave_req["leave_type"],
+        "start_date": original_end,
+        "end_date": data.new_end_date,
+        "days_count": data.additional_days,
+        "reason": f"تمديد إجازة سابقة - {data.reason}",
+        "order_number": None,
+        "destination": None,
+        "attachment_url": None,
+        "status": LeaveStatus.PENDING.value,
+        "approved_by": None,
+        "rejection_reason": None,
+        "created_at": now,
+        "updated_at": now,
+        "is_extension_of": request_id
+    }
+    await db.leave_requests.insert_one(ext_request)
+    await log_audit(db, user.id, "طلب_تمديد", f"تمديد إجازة {request_id} بـ {data.additional_days} يوم", request)
+    
+    if user.direct_manager_id:
+        await create_notification(db, user.direct_manager_id, "طلب_تمديد", f"طلب تمديد إجازة من {user.full_name}")
+    
+    return {"message": "تم تقديم طلب التمديد", "new_request_id": new_id}
+
+@router.post("/{request_id}/cancel")
+async def cancel_leave(request_id: str, data: CancelRequest, request: Request):
+    db = request.state.db
+    user = await get_current_user(request)
+    
+    leave_req = await db.leave_requests.find_one({"id": request_id, "employee_id": user.id}, {"_id": 0})
+    if not leave_req:
+        raise HTTPException(status_code=404, detail="الطلب غير موجود")
+    if leave_req["status"] not in (LeaveStatus.APPROVED_FINAL.value, LeaveStatus.PENDING.value, LeaveStatus.APPROVED_MANAGER.value, LeaveStatus.APPROVED_DEPARTMENT.value):
+        raise HTTPException(status_code=400, detail="لا يمكن قطع هذا الطلب")
+    
+    # Refund the leave balance if it was already deducted
+    if leave_req["status"] == LeaveStatus.APPROVED_FINAL.value:
+        employee = await db.users.find_one({"id": user.id}, {"_id": 0})
+        leave_type_key = {"سنوية": "annual", "مرضية": "sick", "طارئة": "emergency"}.get(leave_req["leave_type"])
+        if leave_type_key and employee:
+            new_balance = employee["leave_balances"][leave_type_key] + leave_req["days_count"]
+            await db.users.update_one({"id": user.id}, {"$set": {f"leave_balances.{leave_type_key}": new_balance}})
+    
+    await db.leave_requests.update_one(
+        {"id": request_id},
+        {"$set": {
+            "status": LeaveStatus.CANCELLED.value,
+            "rejection_reason": f"قطع بواسطة الموظف: {data.reason or 'العودة المبكرة'}",
+            "updated_at": datetime.now(timezone.utc).isoformat()
+        }}
+    )
+    await log_audit(db, user.id, "قطع_إجازة", f"قطع طلب {request_id}", request)
+    
+    # Notify manager
+    if user.direct_manager_id:
+        await create_notification(db, user.direct_manager_id, "قطع_إجازة", f"{user.full_name} قطع إجازته وعاد للعمل")
+    
+    return {"message": "تم قطع الإجازة بنجاح"}
+
+@router.post("/on-behalf")
+async def create_on_behalf(data: OnBehalfLeaveRequest, request: Request):
+    db = request.state.db
+    user = await get_current_user(request)
+    
+    if user.role not in (UserRole.SECTION_MANAGER, UserRole.DEPARTMENT_MANAGER, UserRole.SENIOR_MANAGEMENT, UserRole.ADMIN):
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية تقديم طلب نيابة عن موظف")
+    
+    employee = await db.users.find_one({"id": data.employee_id}, {"_id": 0})
+    if not employee:
+        raise HTTPException(status_code=404, detail="الموظف غير موجود")
+    
+    now = datetime.now(timezone.utc).isoformat()
+    leave_request_id = str(uuid.uuid4())
+    leave_request = {
+        "id": leave_request_id,
+        "employee_id": data.employee_id,
+        "leave_type": data.leave_type,
+        "start_date": data.start_date,
+        "end_date": data.end_date,
+        "days_count": data.days_count,
+        "reason": data.reason,
+        "order_number": data.order_number,
+        "destination": data.destination,
+        "attachment_url": None,
+        "status": LeaveStatus.APPROVED_FINAL.value,  # Manager creates & auto-approves
+        "approved_by": user.id,
+        "rejection_reason": None,
+        "created_at": now,
+        "updated_at": now,
+        "created_on_behalf_by": user.id
+    }
+    await db.leave_requests.insert_one(leave_request)
+    
+    # Deduct balance
+    leave_type_key = {"سنوية": "annual", "مرضية": "sick", "طارئة": "emergency"}.get(data.leave_type)
+    if leave_type_key:
+        new_balance = employee["leave_balances"][leave_type_key] - data.days_count
+        await db.users.update_one(
+            {"id": data.employee_id},
+            {"$set": {f"leave_balances.{leave_type_key}": max(0, new_balance)}}
+        )
+    
+    await create_notification(
+        db, data.employee_id, "إجازة_نيابة",
+        f"تم إضافة إجازة لك نيابة عنك من قبل {user.full_name}: {data.start_date} إلى {data.end_date}"
+    )
+    await log_audit(db, user.id, "إضافة_إجازة_نيابة", f"إضافة إجازة نيابة عن الموظف {employee['full_name']}", request)
+    
+    return {"message": "تم إضافة الإجازة نيابة عن الموظف بنجاح", "request_id": leave_request_id}

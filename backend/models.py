@@ -28,6 +28,8 @@ class LeaveStatus(str, Enum):
     APPROVED_DEPARTMENT = "موافقة_القسم"
     APPROVED_FINAL = "موافقة_نهائية"
     REJECTED = "مرفوض"
+    CANCELLED = "ملغاة"
+    EXTENDED = "ممددة"
 
 class LeaveBalances(BaseModel):
     annual: int = 30

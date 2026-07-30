@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import {
-  LayoutDashboard, FileText, Users, Bell, LogOut, Calendar, Building2, BarChart3
+  LayoutDashboard, FileText, Users, Bell, LogOut, Calendar, Building2, BarChart3, Clock, Shield, Briefcase
 } from 'lucide-react';
 
 const Sidebar = () => {
@@ -16,11 +16,14 @@ const Sidebar = () => {
 
   const navItems = [
     { path: '/dashboard', label: 'لوحة التحكم', icon: LayoutDashboard, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
-    { path: '/leave-requests', label: 'طلبات الإجازات', icon: FileText, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
+    { path: '/attendance', label: 'الزمنية والحضور', icon: Clock, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
     { path: '/my-leaves', label: 'إجازاتي', icon: Calendar, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا'] },
+    { path: '/leave-requests', label: 'طلبات الإجازات', icon: FileText, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
+    { path: '/department-manage', label: 'إدارة الوحدة', icon: Briefcase, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
     { path: '/employees', label: 'إدارة الموظفين', icon: Users, roles: ['مدير_نظام', 'إدارة_عليا'] },
     { path: '/organization', label: 'الهيكل التنظيمي', icon: Building2, roles: ['مدير_نظام'] },
     { path: '/reports', label: 'التقارير', icon: BarChart3, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
+    { path: '/audit-logs', label: 'سجل التدقيق', icon: Shield, roles: ['مدير_نظام', 'إدارة_عليا'] },
     { path: '/notifications', label: 'التنبيهات', icon: Bell, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] }
   ];
 
@@ -28,7 +31,7 @@ const Sidebar = () => {
 
   return (
     <aside className="fixed right-0 top-0 h-screen w-64 glass-card border-l border-white/40 p-6 flex flex-col z-50 overflow-y-auto" data-testid="sidebar">
-      <div className="mb-8">
+      <div className="mb-6">
         <h2 className="text-2xl font-bold text-primary font-heading" data-testid="sidebar-title">إدارة الإجازات</h2>
         <p className="text-xs text-slate-600 mt-1">إدارة المطارات والملاحة الجوية</p>
       </div>
@@ -45,7 +48,7 @@ const Sidebar = () => {
         </div>
       </div>
 
-      <nav className="flex-1 space-y-2">
+      <nav className="flex-1 space-y-1.5">
         {visibleItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -53,24 +56,18 @@ const Sidebar = () => {
               key={item.path}
               to={item.path}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-4 py-3 rounded-2xl transition-colors ${
-                  isActive ? 'bg-primary text-white shadow-lg' : 'text-slate-700 hover:bg-white/60'
-                }`
+                `flex items-center gap-3 px-4 py-2.5 rounded-2xl transition-colors ${isActive ? 'bg-primary text-white shadow-lg' : 'text-slate-700 hover:bg-white/60'}`
               }
               data-testid={`nav-${item.path.slice(1)}`}
             >
-              <Icon size={20} />
+              <Icon size={18} />
               <span className="font-semibold text-sm">{item.label}</span>
             </NavLink>
           );
         })}
       </nav>
 
-      <button
-        onClick={handleLogout}
-        className="flex items-center gap-3 px-4 py-3 rounded-2xl text-danger hover:bg-red-50 transition-colors w-full mt-4"
-        data-testid="logout-button"
-      >
+      <button onClick={handleLogout} className="flex items-center gap-3 px-4 py-3 rounded-2xl text-danger hover:bg-red-50 transition-colors w-full mt-4" data-testid="logout-button">
         <LogOut size={20} />
         <span className="font-semibold text-sm">تسجيل الخروج</span>
       </button>

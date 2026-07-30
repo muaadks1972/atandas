@@ -142,25 +142,33 @@ async def export_pdf(request: Request, employee_id: Optional[str] = None, start_
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
     leaves = await _filter_leaves(db, employee_id, start_date, end_date, status)
     
-    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-    font_name = "DejaVu"
-    if os.path.exists(font_path):
+    # Try to register Amiri font for Arabic support, fall back to DejaVu
+    amiri_path = "/app/backend/fonts/Amiri-Regular.ttf"
+    amiri_bold_path = "/app/backend/fonts/Amiri-Bold.ttf"
+    font_name = "Helvetica"
+    bold_font = "Helvetica-Bold"
+    
+    if os.path.exists(amiri_path):
         try:
-            pdfmetrics.registerFont(TTFont(font_name, font_path))
+            pdfmetrics.registerFont(TTFont("Amiri", amiri_path))
+            font_name = "Amiri"
+            if os.path.exists(amiri_bold_path):
+                pdfmetrics.registerFont(TTFont("Amiri-Bold", amiri_bold_path))
+                bold_font = "Amiri-Bold"
+            else:
+                bold_font = "Amiri"
         except Exception:
-            font_name = "Helvetica"
-    else:
-        font_name = "Helvetica"
+            pass
     
     output = io.BytesIO()
     c = canvas.Canvas(output, pagesize=A4)
     width, height = A4
     
-    c.setFont(font_name, 18)
+    c.setFont(bold_font, 20)
     c.drawRightString(width - 40, height - 50, _ar("تقرير الإجازات"))
-    c.setFont(font_name, 10)
+    c.setFont(font_name, 11)
     c.drawRightString(width - 40, height - 75, _ar(f"تاريخ الإصدار: {datetime.now().strftime('%Y-%m-%d %H:%M')}"))
-    c.drawRightString(width - 40, height - 90, _ar(f"إجمالي الطلبات: {len(leaves)}"))
+    c.drawRightString(width - 40, height - 92, _ar(f"إجمالي الطلبات: {len(leaves)}"))
     
     y = height - 130
     c.setFillColorRGB(0, 0.36, 0.59)

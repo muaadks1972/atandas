@@ -10,6 +10,9 @@ import EmployeesPage from './pages/EmployeesPage';
 import OrganizationPage from './pages/OrganizationPage';
 import ReportsPage from './pages/ReportsPage';
 import NotificationsPage from './pages/NotificationsPage';
+import AttendancePage from './pages/AttendancePage';
+import AuditLogPage from './pages/AuditLogPage';
+import DepartmentManagePage from './pages/DepartmentManagePage';
 import Sidebar from './components/Sidebar';
 import NotificationBell from './components/NotificationBell';
 import './App.css';
@@ -38,6 +41,8 @@ const DashboardLayout = ({ children }) => (
   </div>
 );
 
+const wrap = (Page) => <ProtectedRoute><DashboardLayout><Page /></DashboardLayout></ProtectedRoute>;
+
 function App() {
   return (
     <AuthProvider>
@@ -45,13 +50,16 @@ function App() {
         <div className="App">
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/dashboard" element={<ProtectedRoute><DashboardLayout><DashboardPage /></DashboardLayout></ProtectedRoute>} />
-            <Route path="/leave-requests" element={<ProtectedRoute><DashboardLayout><LeaveRequestsPage /></DashboardLayout></ProtectedRoute>} />
-            <Route path="/my-leaves" element={<ProtectedRoute><DashboardLayout><MyLeavesPage /></DashboardLayout></ProtectedRoute>} />
-            <Route path="/employees" element={<ProtectedRoute><DashboardLayout><EmployeesPage /></DashboardLayout></ProtectedRoute>} />
-            <Route path="/organization" element={<ProtectedRoute><DashboardLayout><OrganizationPage /></DashboardLayout></ProtectedRoute>} />
-            <Route path="/reports" element={<ProtectedRoute><DashboardLayout><ReportsPage /></DashboardLayout></ProtectedRoute>} />
-            <Route path="/notifications" element={<ProtectedRoute><DashboardLayout><NotificationsPage /></DashboardLayout></ProtectedRoute>} />
+            <Route path="/dashboard" element={wrap(DashboardPage)} />
+            <Route path="/attendance" element={wrap(AttendancePage)} />
+            <Route path="/leave-requests" element={wrap(LeaveRequestsPage)} />
+            <Route path="/my-leaves" element={wrap(MyLeavesPage)} />
+            <Route path="/employees" element={wrap(EmployeesPage)} />
+            <Route path="/organization" element={wrap(OrganizationPage)} />
+            <Route path="/reports" element={wrap(ReportsPage)} />
+            <Route path="/audit-logs" element={wrap(AuditLogPage)} />
+            <Route path="/department-manage" element={wrap(DepartmentManagePage)} />
+            <Route path="/notifications" element={wrap(NotificationsPage)} />
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
           </Routes>
           <Toaster position="top-center" richColors />
