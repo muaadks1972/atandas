@@ -11,6 +11,7 @@ import OrganizationPage from './pages/OrganizationPage';
 import ReportsPage from './pages/ReportsPage';
 import NotificationsPage from './pages/NotificationsPage';
 import Sidebar from './components/Sidebar';
+import NotificationBell from './components/NotificationBell';
 import './App.css';
 
 const ProtectedRoute = ({ children }) => {
@@ -32,7 +33,8 @@ const ProtectedRoute = ({ children }) => {
 const DashboardLayout = ({ children }) => (
   <div className="min-h-screen flex" data-testid="dashboard-layout">
     <Sidebar />
-    <main className="flex-1 mr-64 p-8">{children}</main>
+    <NotificationBell />
+    <main className="flex-1 mr-64 p-8 pt-20">{children}</main>
   </div>
 );
 

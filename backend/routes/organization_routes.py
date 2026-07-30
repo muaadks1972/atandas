@@ -42,10 +42,26 @@ async def delete_department(dept_id: str, request: Request):
     admin = await get_current_user(request)
     if admin.role != UserRole.ADMIN:
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية حذف الأقسام")
+    
+    # Safe delete: prevent deletion if employees still assigned
+    employees_count = await db.users.count_documents({"department_id": dept_id, "is_active": True})
+    if employees_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"لا يمكن حذف هذا القسم لوجود {employees_count} موظف مرتبط به. يرجى نقلهم أولاً."
+        )
+    
+    # Check for sections still linked
+    sections_count = await db.sections.count_documents({"department_id": dept_id})
+    if sections_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"لا يمكن حذف هذا القسم لوجود {sections_count} شعبة مرتبطة به. يرجى نقلها أو حذفها أولاً."
+        )
+    
     result = await db.departments.delete_one({"id": dept_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="القسم غير موجود")
-    await db.sections.update_many({"department_id": dept_id}, {"$set": {"department_id": None}})
     await log_audit(db, admin.id, "حذف_قسم", "حذف قسم", request)
     return {"message": "تم الحذف بنجاح"}
 

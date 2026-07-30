@@ -22,8 +22,10 @@ class LeaveType(str, Enum):
     UNPAID = "بدون_راتب"
 
 class LeaveStatus(str, Enum):
+    PENDING_ATTACHMENT = "بانتظار_المرفق"
     PENDING = "قيد_الانتظار"
     APPROVED_MANAGER = "موافقة_المدير"
+    APPROVED_DEPARTMENT = "موافقة_القسم"
     APPROVED_FINAL = "موافقة_نهائية"
     REJECTED = "مرفوض"
 
