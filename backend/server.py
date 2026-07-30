@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from contextlib import asynccontextmanager
 
-from routes import auth_routes, leave_routes, employee_routes, dashboard_routes, notification_routes, organization_routes, reports_routes, attendance_routes, audit_routes
+from routes import auth_routes, leave_routes, employee_routes, dashboard_routes, notification_routes, organization_routes, reports_routes, attendance_routes, audit_routes, settings_routes
 from auth import get_password_hash
 from models import User, UserRole, WorkType
 import uuid
@@ -63,6 +63,7 @@ api_router.include_router(organization_routes.router)
 api_router.include_router(reports_routes.router)
 api_router.include_router(attendance_routes.router)
 api_router.include_router(audit_routes.router)
+api_router.include_router(settings_routes.router)
 
 app.include_router(api_router)
 

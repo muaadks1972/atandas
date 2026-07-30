@@ -1,0 +1,69 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import api from '../api/axios';
+
+const SettingsContext = createContext(null);
+
+const DEFAULTS = {
+  logo_url: '/logo.jpg',
+  primary_color: '#005B96',
+  secondary_color: '#D4AF37',
+  company_name: 'الشركة العامة لإدارة المطارات والملاحة الجوية'
+};
+
+const hexToHsl = (hex) => {
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0, s = 0, l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+    else if (max === g) h = ((b - r) / d + 2) * 60;
+    else h = ((r - g) / d + 4) * 60;
+  }
+  return `${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`;
+};
+
+export const SettingsProvider = ({ children }) => {
+  const [settings, setSettings] = useState(DEFAULTS);
+  const [loaded, setLoaded] = useState(false);
+
+  const applyColors = (s) => {
+    if (s.primary_color) {
+      document.documentElement.style.setProperty('--primary-hsl', hexToHsl(s.primary_color));
+      document.documentElement.style.setProperty('--primary-hex', s.primary_color);
+    }
+    if (s.secondary_color) {
+      document.documentElement.style.setProperty('--secondary-hex', s.secondary_color);
+    }
+  };
+
+  const refetch = async () => {
+    try {
+      const res = await api.get('/settings');
+      setSettings({ ...DEFAULTS, ...res.data });
+      applyColors({ ...DEFAULTS, ...res.data });
+    } catch (e) {
+      // Use defaults silently (settings API may 401 for logged-out users)
+    } finally {
+      setLoaded(true);
+    }
+  };
+
+  useEffect(() => {
+    refetch();
+  }, []);
+
+  return (
+    <SettingsContext.Provider value={{ settings, refetch, loaded }}>
+      {children}
+    </SettingsContext.Provider>
+  );
+};
+
+export const useSettings = () => {
+  const ctx = useContext(SettingsContext);
+  return ctx || { settings: DEFAULTS, refetch: () => {}, loaded: true };
+};

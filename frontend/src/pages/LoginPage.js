@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useSettings } from '../contexts/SettingsContext';
 import { toast } from 'sonner';
 import { LogIn, Eye, EyeOff } from 'lucide-react';
 
@@ -10,6 +11,7 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
+  const { settings } = useSettings();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -49,16 +51,17 @@ const LoginPage = () => {
       <div className="glass-card-dense relative z-10 w-full max-w-md p-8 sm:p-10" data-testid="login-card">
         <div className="text-center mb-8">
           <img
-            src="/logo.jpg"
-            alt="شعار الشركة العامة لإدارة المطارات والملاحة الجوية"
+            src={settings.logo_url?.startsWith('http') ? settings.logo_url : `${process.env.REACT_APP_BACKEND_URL || ''}${settings.logo_url}`}
+            alt="شعار الشركة"
             className="mx-auto mb-4 w-32 h-32 object-contain drop-shadow-md"
             data-testid="login-logo"
+            onError={(e) => { e.target.src = '/logo.jpg'; }}
           />
           <h1 className="text-3xl font-bold text-slate-900 mb-2 font-heading" data-testid="login-title">
             نظام إدارة الإجازات
           </h1>
           <p className="text-slate-600 font-body text-sm" data-testid="login-subtitle">
-            الشركة العامة لإدارة المطارات والملاحة الجوية
+            {settings.company_name}
           </p>
         </div>
 

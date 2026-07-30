@@ -1,12 +1,14 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useSettings } from '../contexts/SettingsContext';
 import {
-  LayoutDashboard, FileText, Users, Bell, LogOut, Calendar, Building2, BarChart3, Clock, Shield, Briefcase
+  LayoutDashboard, FileText, Users, Bell, LogOut, Calendar, Building2, BarChart3, Clock, Shield, Briefcase, Settings
 } from 'lucide-react';
 
 const Sidebar = () => {
   const { user, logout } = useAuth();
+  const { settings } = useSettings();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -24,22 +26,25 @@ const Sidebar = () => {
     { path: '/organization', label: 'الهيكل التنظيمي', icon: Building2, roles: ['مدير_نظام'] },
     { path: '/reports', label: 'التقارير', icon: BarChart3, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
     { path: '/audit-logs', label: 'سجل التدقيق', icon: Shield, roles: ['مدير_نظام', 'إدارة_عليا'] },
+    { path: '/settings', label: 'الإعدادات', icon: Settings, roles: ['مدير_نظام'] },
     { path: '/notifications', label: 'التنبيهات', icon: Bell, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] }
   ];
 
   const visibleItems = navItems.filter(item => item.roles.includes(user?.role));
+  const backendUrl = process.env.REACT_APP_BACKEND_URL || '';
+  const logoSrc = settings.logo_url?.startsWith('http') ? settings.logo_url : `${backendUrl}${settings.logo_url}`;
 
   return (
     <aside className="fixed right-0 top-0 h-screen w-64 glass-card border-l border-white/40 p-6 flex flex-col z-50 overflow-y-auto" data-testid="sidebar">
       <div className="mb-6 text-center">
         <img
-          src="/logo.jpg"
+          src={logoSrc}
           alt="شعار الشركة"
           className="w-20 h-20 mx-auto mb-3 object-contain drop-shadow-sm"
           data-testid="sidebar-logo"
         />
         <h2 className="text-lg font-bold text-primary font-heading leading-tight" data-testid="sidebar-title">إدارة الإجازات</h2>
-        <p className="text-[10px] text-slate-500 mt-1 leading-tight">الشركة العامة لإدارة المطارات والملاحة الجوية</p>
+        <p className="text-[10px] text-slate-500 mt-1 leading-tight">{settings.company_name}</p>
       </div>
 
       <div className="mb-6 p-4 bg-white/60 rounded-2xl border border-white/50" data-testid="user-info">

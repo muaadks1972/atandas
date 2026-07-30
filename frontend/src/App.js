@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { SettingsProvider } from './contexts/SettingsContext';
 import { Toaster } from '@/components/ui/sonner';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
@@ -13,6 +14,7 @@ import NotificationsPage from './pages/NotificationsPage';
 import AttendancePage from './pages/AttendancePage';
 import AuditLogPage from './pages/AuditLogPage';
 import DepartmentManagePage from './pages/DepartmentManagePage';
+import SettingsPage from './pages/SettingsPage';
 import Sidebar from './components/Sidebar';
 import NotificationBell from './components/NotificationBell';
 import './App.css';
@@ -46,25 +48,28 @@ const wrap = (Page) => <ProtectedRoute><DashboardLayout><Page /></DashboardLayou
 function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
-        <div className="App">
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/dashboard" element={wrap(DashboardPage)} />
-            <Route path="/attendance" element={wrap(AttendancePage)} />
-            <Route path="/leave-requests" element={wrap(LeaveRequestsPage)} />
-            <Route path="/my-leaves" element={wrap(MyLeavesPage)} />
-            <Route path="/employees" element={wrap(EmployeesPage)} />
-            <Route path="/organization" element={wrap(OrganizationPage)} />
-            <Route path="/reports" element={wrap(ReportsPage)} />
-            <Route path="/audit-logs" element={wrap(AuditLogPage)} />
-            <Route path="/department-manage" element={wrap(DepartmentManagePage)} />
-            <Route path="/notifications" element={wrap(NotificationsPage)} />
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
-          <Toaster position="top-center" richColors />
-        </div>
-      </BrowserRouter>
+      <SettingsProvider>
+        <BrowserRouter>
+          <div className="App">
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/dashboard" element={wrap(DashboardPage)} />
+              <Route path="/attendance" element={wrap(AttendancePage)} />
+              <Route path="/leave-requests" element={wrap(LeaveRequestsPage)} />
+              <Route path="/my-leaves" element={wrap(MyLeavesPage)} />
+              <Route path="/employees" element={wrap(EmployeesPage)} />
+              <Route path="/organization" element={wrap(OrganizationPage)} />
+              <Route path="/reports" element={wrap(ReportsPage)} />
+              <Route path="/audit-logs" element={wrap(AuditLogPage)} />
+              <Route path="/department-manage" element={wrap(DepartmentManagePage)} />
+              <Route path="/settings" element={wrap(SettingsPage)} />
+              <Route path="/notifications" element={wrap(NotificationsPage)} />
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
+            <Toaster position="top-center" richColors />
+          </div>
+        </BrowserRouter>
+      </SettingsProvider>
     </AuthProvider>
   );
 }

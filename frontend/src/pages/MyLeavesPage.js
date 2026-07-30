@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { toast } from 'sonner';
-import { Plus, Clock, CheckCircle, XCircle, ArrowRight, X } from 'lucide-react';
+import { Plus, Clock, CheckCircle, XCircle, ArrowRight, X, Printer, Paperclip } from 'lucide-react';
 import LeaveRequestForm from '../components/LeaveRequestForm';
+import AttachmentPreview from '../components/AttachmentPreview';
+import PrintLeaveVoucher from '../components/PrintLeaveVoucher';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,6 +19,8 @@ const MyLeavesPage = () => {
   const [cancelDialog, setCancelDialog] = useState(null);
   const [extendData, setExtendData] = useState({ new_end_date: '', reason: '' });
   const [cancelReason, setCancelReason] = useState('');
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const [printRequest, setPrintRequest] = useState(null);
 
   useEffect(() => { fetchMyRequests(); }, []);
 
@@ -134,7 +138,17 @@ const MyLeavesPage = () => {
                     <h3 className="font-bold text-slate-900 text-lg mb-2">{request.leave_type}</h3>
                     {getStatusBadge(request.status)}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 flex-wrap">
+                    {request.attachment_url && (
+                      <Button size="sm" variant="outline" onClick={() => setPreviewUrl(request.attachment_url)} className="border-slate-400" data-testid={`preview-attachment-${request.id}`}>
+                        <Paperclip className="ms-1" size={14} /> المرفق
+                      </Button>
+                    )}
+                    {request.status === 'موافقة_نهائية' && (
+                      <Button size="sm" variant="outline" onClick={() => setPrintRequest(request)} className="border-secondary text-secondary hover:bg-secondary/10" data-testid={`print-${request.id}`}>
+                        <Printer className="ms-1" size={14} /> طباعة
+                      </Button>
+                    )}
                     {canExtend(request.status) && (
                       <Button size="sm" variant="outline" onClick={() => setExtendDialog(request)} className="border-primary text-primary hover:bg-primary/10" data-testid={`extend-${request.id}`}>
                         <ArrowRight className="ms-1" size={14} /> تمديد
@@ -159,7 +173,9 @@ const MyLeavesPage = () => {
                 <div className="mb-2"><p className="text-xs text-slate-500 mb-1">السبب</p><p className="text-slate-700">{request.reason}</p></div>
                 {request.attachment_url && (
                   <div className="mt-2">
-                    <a href={request.attachment_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline text-sm">📎 عرض المرفق</a>
+                    <button onClick={() => setPreviewUrl(request.attachment_url)} className="text-primary hover:underline text-sm inline-flex items-center gap-1" data-testid={`preview-my-attachment-${request.id}`}>
+                      📎 معاينة المرفق
+                    </button>
                   </div>
                 )}
                 {request.rejection_reason && (
@@ -217,6 +233,9 @@ const MyLeavesPage = () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      <AttachmentPreview url={previewUrl} open={!!previewUrl} onClose={() => setPreviewUrl(null)} />
+      <PrintLeaveVoucher request={printRequest} open={!!printRequest} onClose={() => setPrintRequest(null)} />
     </div>
   );
 };
