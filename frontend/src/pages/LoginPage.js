@@ -1,0 +1,129 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { toast } from 'sonner';
+import { LogIn, Eye, EyeOff } from 'lucide-react';
+
+const LoginPage = () => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const { login } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      await login(email, password);
+      toast.success('تم تسجيل الدخول بنجاح');
+      navigate('/dashboard');
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'فشل تسجيل الدخول');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen relative flex items-center justify-center p-4">
+      {/* Background Image with Overlay */}
+      <div 
+        className="absolute inset-0 z-0"
+        style={{
+          backgroundImage: 'url(https://images.unsplash.com/photo-1723059518530-1feec72f2771)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center'
+        }}
+      >
+        <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
+      </div>
+
+      {/* Decorative Blurred Circles */}
+      <div className="absolute top-20 left-20 w-96 h-96 bg-primary/20 rounded-full blur-3xl"></div>
+      <div className="absolute bottom-20 right-20 w-96 h-96 bg-secondary/20 rounded-full blur-3xl"></div>
+
+      {/* Login Card */}
+      <div className="glass-card-dense relative z-10 w-full max-w-md p-8 sm:p-10" data-testid="login-card">
+        <div className="text-center mb-8">
+          <h1 className="text-4xl font-bold text-slate-900 mb-2 font-heading" data-testid="login-title">
+            نظام إدارة الإجازات
+          </h1>
+          <p className="text-slate-600 font-body" data-testid="login-subtitle">
+            الشركة العامة لإدارة المطارات والملاحة الجوية
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <div>
+            <label htmlFor="email" className="block text-sm font-semibold text-slate-700 mb-2">
+              البريد الإلكتروني
+            </label>
+            <input
+              id="email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="input-glass w-full"
+              placeholder="مثال: admin@airport.gov"
+              required
+              data-testid="login-email-input"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="password" className="block text-sm font-semibold text-slate-700 mb-2">
+              كلمة المرور
+            </label>
+            <div className="relative">
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="input-glass w-full pe-12"
+                placeholder="أدخل كلمة المرور"
+                required
+                data-testid="login-password-input"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700"
+                data-testid="toggle-password-visibility"
+              >
+                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="btn-primary w-full flex items-center justify-center gap-2"
+            data-testid="login-submit-button"
+          >
+            {loading ? (
+              <span>جاري تسجيل الدخول...</span>
+            ) : (
+              <>
+                <LogIn size={20} />
+                <span>تسجيل الدخول</span>
+              </>
+            )}
+          </button>
+        </form>
+
+        <div className="mt-6 p-4 bg-blue-50/50 rounded-2xl border border-blue-200/50">
+          <p className="text-xs text-slate-600 text-center">
+            <strong>حساب تجريبي:</strong> admin@airport.gov / Admin@123
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default LoginPage;

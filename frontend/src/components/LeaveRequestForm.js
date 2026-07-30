@@ -1,0 +1,195 @@
+import React, { useState } from 'react';
+import api from '../api/axios';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+
+const LeaveRequestForm = ({ onSuccess }) => {
+  const [formData, setFormData] = useState({
+    leave_type: '',
+    start_date: '',
+    end_date: '',
+    reason: '',
+    order_number: '',
+    destination: ''
+  });
+  const [loading, setLoading] = useState(false);
+
+  const leaveTypes = [
+    { value: 'سنوية', label: 'إجازة سنوية' },
+    { value: 'مرضية', label: 'إجازة مرضية' },
+    { value: 'طارئة', label: 'إجازة طارئة' },
+    { value: 'واجب_رسمي', label: 'واجب رسمي' },
+    { value: 'بدون_راتب', label: 'إجازة بدون راتب' }
+  ];
+
+  const calculateDays = (start, end) => {
+    if (!start || !end) return 0;
+    const startDate = new Date(start);
+    const endDate = new Date(end);
+    const diffTime = Math.abs(endDate - startDate);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+    return diffDays;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    
+    if (!formData.leave_type || !formData.start_date || !formData.end_date || !formData.reason) {
+      toast.error('يرجى ملء جميع الحقول المطلوبة');
+      return;
+    }
+
+    const days = calculateDays(formData.start_date, formData.end_date);
+    if (days <= 0) {
+      toast.error('تاريخ النهاية يجب أن يكون بعد تاريخ البداية');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      await api.post('/leave-requests', {
+        ...formData,
+        days_count: days
+      });
+      toast.success('تم تقديم طلب الإجازة بنجاح');
+      onSuccess();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'فشل تقديم الطلب');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6" data-testid="leave-request-form">
+      <div>
+        <Label htmlFor="leave_type" className="text-slate-700 font-semibold mb-2 block">
+          نوع الإجازة <span className="text-danger">*</span>
+        </Label>
+        <Select
+          value={formData.leave_type}
+          onValueChange={(value) => setFormData({ ...formData, leave_type: value })}
+        >
+          <SelectTrigger className="input-glass" data-testid="leave-type-select">
+            <SelectValue placeholder="اختر نوع الإجازة" />
+          </SelectTrigger>
+          <SelectContent className="glass-card-dense">
+            {leaveTypes.map((type) => (
+              <SelectItem key={type.value} value={type.value}>
+                {type.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <Label htmlFor="start_date" className="text-slate-700 font-semibold mb-2 block">
+            تاريخ البداية <span className="text-danger">*</span>
+          </Label>
+          <Input
+            id="start_date"
+            type="date"
+            value={formData.start_date}
+            onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
+            className="input-glass"
+            data-testid="start-date-input"
+          />
+        </div>
+
+        <div>
+          <Label htmlFor="end_date" className="text-slate-700 font-semibold mb-2 block">
+            تاريخ النهاية <span className="text-danger">*</span>
+          </Label>
+          <Input
+            id="end_date"
+            type="date"
+            value={formData.end_date}
+            onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+            className="input-glass"
+            data-testid="end-date-input"
+          />
+        </div>
+      </div>
+
+      {formData.start_date && formData.end_date && (
+        <div className="p-3 bg-blue-50 rounded-2xl border border-blue-200">
+          <p className="text-sm text-blue-800">
+            عدد أيام الإجازة: <strong>{calculateDays(formData.start_date, formData.end_date)}</strong> يوم
+          </p>
+        </div>
+      )}
+
+      <div>
+        <Label htmlFor="reason" className="text-slate-700 font-semibold mb-2 block">
+          السبب <span className="text-danger">*</span>
+        </Label>
+        <Textarea
+          id="reason"
+          value={formData.reason}
+          onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
+          placeholder="أدخل سبب الإجازة..."
+          className="input-glass min-h-[100px]"
+          data-testid="reason-textarea"
+        />
+      </div>
+
+      {formData.leave_type === 'واجب_رسمي' && (
+        <>
+          <div>
+            <Label htmlFor="order_number" className="text-slate-700 font-semibold mb-2 block">
+              رقم كتاب التكليف
+            </Label>
+            <Input
+              id="order_number"
+              value={formData.order_number}
+              onChange={(e) => setFormData({ ...formData, order_number: e.target.value })}
+              placeholder="مثال: 1234/2024"
+              className="input-glass"
+              data-testid="order-number-input"
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="destination" className="text-slate-700 font-semibold mb-2 block">
+              الجهة/موضوع المهمة
+            </Label>
+            <Input
+              id="destination"
+              value={formData.destination}
+              onChange={(e) => setFormData({ ...formData, destination: e.target.value })}
+              placeholder="مثال: وزارة النقل - اجتماع تنسيقي"
+              className="input-glass"
+              data-testid="destination-input"
+            />
+          </div>
+        </>
+      )}
+
+      <div className="flex gap-3">
+        <Button
+          type="submit"
+          disabled={loading}
+          className="btn-primary flex-1"
+          data-testid="submit-leave-request"
+        >
+          {loading ? 'جاري التقديم...' : 'تقديم الطلب'}
+        </Button>
+      </div>
+    </form>
+  );
+};
+
+export default LeaveRequestForm;

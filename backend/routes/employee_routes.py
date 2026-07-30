@@ -1,0 +1,157 @@
+from fastapi import APIRouter, HTTPException, Request, UploadFile, File
+from models import UserCreate, UserResponse, UserRole, User
+from routes.auth_routes import get_current_user
+from auth import get_password_hash
+from utils import log_audit
+import uuid
+import csv
+import io
+from typing import List
+
+router = APIRouter(prefix="/employees", tags=["employees"])
+
+@router.post("", response_model=UserResponse)
+async def create_employee(
+    user_data: UserCreate,
+    request: Request
+):
+    db = request.state.db
+    admin = await get_current_user(request)
+    if admin.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية إضافة موظفين")
+    
+    existing = await db.users.find_one({"email": user_data.email}, {"_id": 0})
+    if existing:
+        raise HTTPException(status_code=400, detail="البريد الإلكتروني مستخدم بالفعل")
+    
+    existing_emp = await db.users.find_one({"employee_number": user_data.employee_number}, {"_id": 0})
+    if existing_emp:
+        raise HTTPException(status_code=400, detail="الرقم الوظيفي مستخدم بالفعل")
+    
+    user = User(
+        id=str(uuid.uuid4()),
+        full_name=user_data.full_name,
+        employee_number=user_data.employee_number,
+        email=user_data.email,
+        password_hash=get_password_hash(user_data.password),
+        role=user_data.role,
+        department_id=user_data.department_id,
+        section_id=user_data.section_id,
+        direct_manager_id=user_data.direct_manager_id,
+        work_type=user_data.work_type
+    )
+    
+    doc = user.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    await db.users.insert_one(doc)
+    
+    await log_audit(db, admin.id, "إضافة_موظف", f"إضافة موظف جديد: {user.full_name}", request)
+    
+    return UserResponse(
+        id=user.id,
+        full_name=user.full_name,
+        employee_number=user.employee_number,
+        email=user.email,
+        role=user.role,
+        department_id=user.department_id,
+        section_id=user.section_id,
+        direct_manager_id=user.direct_manager_id,
+        work_type=user.work_type,
+        leave_balances=user.leave_balances,
+        is_active=user.is_active
+    )
+
+@router.get("", response_model=List[UserResponse])
+async def get_employees(
+    request: Request
+):
+    db = request.state.db
+    user = await get_current_user(request)
+    
+    if user.role not in [UserRole.ADMIN, UserRole.SENIOR_MANAGEMENT]:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية عرض جميع الموظفين")
+    
+    employees = await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(None)
+    
+    return [UserResponse(**emp) for emp in employees]
+
+@router.post("/bulk-import")
+async def bulk_import_employees(
+    file: UploadFile,
+    request: Request
+):
+    db = request.state.db
+    admin = await get_current_user(request)
+    if admin.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية الاستيراد الجماعي")
+    
+    if not file.filename.endswith('.csv'):
+        raise HTTPException(status_code=400, detail="يجب أن يكون الملف بصيغة CSV")
+    
+    content = await file.read()
+    decoded = content.decode('utf-8-sig')
+    csv_reader = csv.DictReader(io.StringIO(decoded))
+    
+    imported = 0
+    errors = []
+    
+    for row in csv_reader:
+        try:
+            existing = await db.users.find_one({"email": row['email']}, {"_id": 0})
+            if existing:
+                errors.append(f"البريد {row['email']} موجود مسبقاً")
+                continue
+            
+            user = User(
+                id=str(uuid.uuid4()),
+                full_name=row['full_name'],
+                employee_number=row['employee_number'],
+                email=row['email'],
+                password_hash=get_password_hash(row.get('password', '123456')),
+                role=UserRole(row.get('role', 'موظف')),
+                department_id=row.get('department_id'),
+                section_id=row.get('section_id'),
+                direct_manager_id=row.get('direct_manager_id'),
+                work_type=row.get('work_type', 'صباحي')
+            )
+            
+            doc = user.model_dump()
+            doc['created_at'] = doc['created_at'].isoformat()
+            await db.users.insert_one(doc)
+            imported += 1
+            
+        except Exception as e:
+            errors.append(f"خطأ في الصف {row.get('email', 'غير معروف')}: {str(e)}")
+    
+    await log_audit(db, admin.id, "استيراد_جماعي", f"تم استيراد {imported} موظف", request)
+    
+    return {
+        "message": f"تم استيراد {imported} موظف بنجاح",
+        "imported_count": imported,
+        "errors": errors
+    }
+
+@router.patch("/{employee_id}/transfer")
+async def transfer_employee(
+    employee_id: str,
+    department_id: str,
+    section_id: str,
+    request: Request
+):
+    db = request.state.db
+    admin = await get_current_user(request)
+    if admin.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية نقل الموظفين")
+    
+    employee = await db.users.find_one({"id": employee_id}, {"_id": 0})
+    if not employee:
+        raise HTTPException(status_code=404, detail="الموظف غير موجود")
+    
+    await db.users.update_one(
+        {"id": employee_id},
+        {"$set": {"department_id": department_id, "section_id": section_id}}
+    )
+    
+    await log_audit(db, admin.id, "نقل_موظف", f"نقل الموظف {employee['full_name']} إلى قسم/شعبة جديدة", request)
+    
+    return {"message": "تم نقل الموظف بنجاح"}
