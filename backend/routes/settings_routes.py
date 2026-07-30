@@ -26,7 +26,7 @@ DEFAULT_LEAVE_TYPES = [
     {"name": "سنوية", "label": "إجازة سنوية", "requires_attachment": False, "is_default": True},
     {"name": "مرضية", "label": "إجازة مرضية", "requires_attachment": False, "is_default": True},
     {"name": "طارئة", "label": "إجازة طارئة", "requires_attachment": False, "is_default": True},
-    {"name": "واجب_رسمي", "label": "واجب رسمي", "requires_attachment": True, "is_default": True},
+    {"name": "واجب_رسمي", "label": "واجب رسمي", "requires_attachment": False, "is_default": True},
     {"name": "بدون_راتب", "label": "إجازة بدون راتب", "requires_attachment": False, "is_default": True},
 ]
 

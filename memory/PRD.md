@@ -20,6 +20,11 @@
 - Multi-level approval (≤7 = section only, 8-14 = section→dept, >14 = section→dept→senior)
 - Notification bell with pending count + polling
 
+### Iteration 8 (2026-07-30) - Attachment optional everywhere
+- ✅ **All leave types now accept optional attachments**: Removed the PENDING_ATTACHMENT gating flow. Official duty (واجب_رسمي) previously blocked the request until an attachment was uploaded; now every leave type goes straight to PENDING, auto-registers check-out, and notifies the direct manager. Attachment upload endpoint still works but doesn't affect status. Verified via curl (create واجب_رسمي without attachment → status=قيد_الانتظار).
+- ✅ **Settings default updated**: `واجب_رسمي.requires_attachment = false`. Existing settings row migrated. Existing 1 PENDING_ATTACHMENT request in DB promoted to قيد_الانتظار.
+- ✅ **Frontend**: LeaveRequestForm hardcodes `requiresAttachment = false` — attachment field remains visible for all types as an optional upload.
+
 ### Iteration 7 (2026-07-30) - PDF header + logo + name
 - ✅ **PDF 404 fix**: Restored missing `@router.get('/leaves/export/pdf')` decorator that a previous parallel edit had removed. Verified via testing_agent + 12 pytest TestReports.
 - ✅ **PDF company header**: New shared helpers `_register_arabic_font()`, `_resolve_logo_path(db)`, `_draw_header(...)` render company logo (from `settings.logo_url` — supports both default `/logo.jpg` and uploaded `/uploads/company_logo.*`) plus dynamic company name (`settings.company_name`) at the top of both leaves and monthly attendance PDFs. Divider line separates header from data. Underscore→space clean-up in status/leave_type labels. Testing agent confirmed 3/3 new pytest cases pass (embedded image detected, dynamic name updates reflected).

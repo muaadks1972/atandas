@@ -31,7 +31,7 @@ const LeaveRequestForm = ({ onSuccess }) => {
   const leaveTypes = settings.leave_types || [];
   const selectedType = leaveTypes.find(t => t.name === formData.leave_type);
   const isOfficialDuty = formData.leave_type === 'واجب_رسمي';
-  const requiresAttachment = !!selectedType?.requires_attachment;
+  const requiresAttachment = false; // Attachment is always optional now
 
   const calculateDays = (start, end) => {
     if (!start || !end) return 0;

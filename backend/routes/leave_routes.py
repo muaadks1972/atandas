@@ -25,11 +25,10 @@ async def create_leave_request(
     user = await get_current_user(request)
     
     leave_request_id = str(uuid.uuid4())
-    
-    # Official duty requires attachment - start as PENDING_ATTACHMENT
-    is_official_duty = leave_data.leave_type == "واجب_رسمي"
-    initial_status = LeaveStatus.PENDING_ATTACHMENT.value if is_official_duty else LeaveStatus.PENDING.value
-    
+
+    # All leave requests go directly to PENDING. Attachment is optional for every type.
+    initial_status = LeaveStatus.PENDING.value
+
     leave_request = {
         "id": leave_request_id,
         "employee_id": user.id,
@@ -53,11 +52,10 @@ async def create_leave_request(
     await log_audit(db, user.id, "طلب_إجازة_جديد", f"نوع: {leave_data.leave_type}, من {leave_data.start_date} إلى {leave_data.end_date}", request)
 
     # Auto-register check-out at the same moment the request is sent to the manager
-    if not is_official_duty:
-        await register_checkout(db, user.id, notes=f"انصراف تلقائي عند تقديم طلب إجازة ({leave_data.leave_type})", source="طلب_إجازة")
+    await register_checkout(db, user.id, notes=f"انصراف تلقائي عند تقديم طلب إجازة ({leave_data.leave_type})", source="طلب_إجازة")
 
-    # Only notify manager if the request is ready for review (not waiting for attachment)
-    if user.direct_manager_id and not is_official_duty:
+    # Notify direct manager
+    if user.direct_manager_id:
         await create_notification(
             db,
             user.direct_manager_id,
@@ -151,16 +149,13 @@ async def get_leave_requests(
         section_employees = await db.users.find({"section_id": user.section_id}, {"_id": 0, "id": 1}).to_list(None)
         employee_ids = [emp["id"] for emp in section_employees]
         query["employee_id"] = {"$in": employee_ids}
-        # Hide pending_attachment (not yet ready) from managers
-        query["status"] = {"$ne": LeaveStatus.PENDING_ATTACHMENT.value}
     elif user.role == UserRole.DEPARTMENT_MANAGER:
         dept_employees = await db.users.find({"department_id": user.department_id}, {"_id": 0, "id": 1}).to_list(None)
         employee_ids = [emp["id"] for emp in dept_employees]
         query["employee_id"] = {"$in": employee_ids}
-        query["status"] = {"$ne": LeaveStatus.PENDING_ATTACHMENT.value}
     elif user.role in (UserRole.SENIOR_MANAGEMENT, UserRole.ADMIN):
-        query["status"] = {"$ne": LeaveStatus.PENDING_ATTACHMENT.value}
-    
+        pass
+
     if status:
         query["status"] = status
     
@@ -211,9 +206,6 @@ async def approve_or_reject_request(
     leave_req = await db.leave_requests.find_one({"id": request_id}, {"_id": 0})
     if not leave_req:
         raise HTTPException(status_code=404, detail="الطلب غير موجود")
-    
-    if leave_req.get("status") == LeaveStatus.PENDING_ATTACHMENT.value:
-        raise HTTPException(status_code=400, detail="الطلب بانتظار رفع المرفق من الموظف")
     
     if leave_req.get("status") in (LeaveStatus.APPROVED_FINAL.value, LeaveStatus.REJECTED.value):
         raise HTTPException(status_code=400, detail="تم البت في هذا الطلب مسبقاً")
