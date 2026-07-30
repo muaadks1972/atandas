@@ -20,6 +20,11 @@
 - Multi-level approval (≤7 = section only, 8-14 = section→dept, >14 = section→dept→senior)
 - Notification bell with pending count + polling
 
+### Iteration 7 (2026-07-30) - PDF header + logo + name
+- ✅ **PDF 404 fix**: Restored missing `@router.get('/leaves/export/pdf')` decorator that a previous parallel edit had removed. Verified via testing_agent + 12 pytest TestReports.
+- ✅ **PDF company header**: New shared helpers `_register_arabic_font()`, `_resolve_logo_path(db)`, `_draw_header(...)` render company logo (from `settings.logo_url` — supports both default `/logo.jpg` and uploaded `/uploads/company_logo.*`) plus dynamic company name (`settings.company_name`) at the top of both leaves and monthly attendance PDFs. Divider line separates header from data. Underscore→space clean-up in status/leave_type labels. Testing agent confirmed 3/3 new pytest cases pass (embedded image detected, dynamic name updates reflected).
+- ℹ️ Pre-existing failure `TestOrganization.test_delete_department_unlinks_sections` is unrelated (safe-delete behavior vs stale test) — deferred.
+
 ### Iteration 6 (2026-07-30) - Themes, OTP, Reports, Credit
 - ✅ **Dark/Light theme** (`ThemeContext` + `TopBar` toggle + tailwind `.dark` variants in index.css) — user preference persisted in localStorage
 - ✅ **Live clock + date** in fixed TopBar across all dashboard pages (updates every second, ar-EG locale)
