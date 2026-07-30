@@ -134,7 +134,128 @@ def _ar(text):
     except Exception:
         return str(text)
 
-@router.get("/leaves/export/pdf")
+@router.get("/attendance/monthly")
+async def monthly_attendance(request: Request, month: Optional[str] = None):
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role not in REPORT_ROLES:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    # month format: YYYY-MM. Default: current month
+    if not month:
+        month = datetime.now().strftime("%Y-%m")
+    prefix = month
+    records = await db.attendance.find({"date": {"$regex": f"^{prefix}"}}, {"_id": 0}).sort("date", 1).to_list(None)
+    # Enrich with employee info
+    employees = {}
+    for r in records:
+        eid = r["employee_id"]
+        if eid not in employees:
+            emp = await db.users.find_one({"id": eid}, {"_id": 0, "full_name": 1, "employee_number": 1, "department_id": 1})
+            employees[eid] = emp or {}
+        r["employee_name"] = employees[eid].get("full_name", "غير معروف")
+        r["employee_number"] = employees[eid].get("employee_number", "")
+    # Group per employee
+    grouped = {}
+    for r in records:
+        eid = r["employee_id"]
+        if eid not in grouped:
+            grouped[eid] = {
+                "employee_id": eid,
+                "employee_name": r["employee_name"],
+                "employee_number": r["employee_number"],
+                "auto_count": 0,
+                "manual_count": 0,
+                "total_days": 0,
+                "records": []
+            }
+        grouped[eid]["records"].append({
+            "date": r["date"],
+            "check_out": r.get("check_out"),
+            "source": r.get("check_out_source"),
+            "notes": r.get("check_out_notes"),
+        })
+        grouped[eid]["total_days"] += 1
+        if r.get("check_out_source") == "طلب_إجازة":
+            grouped[eid]["auto_count"] += 1
+        else:
+            grouped[eid]["manual_count"] += 1
+    return {"month": month, "groups": list(grouped.values()), "total_records": len(records)}
+
+
+@router.get("/attendance/monthly/pdf")
+async def monthly_attendance_pdf(request: Request, month: Optional[str] = None):
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role not in REPORT_ROLES:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    if not month:
+        month = datetime.now().strftime("%Y-%m")
+    # Reuse aggregation
+    data = await monthly_attendance(request, month)
+
+    amiri_path = "/app/backend/fonts/Amiri-Regular.ttf"
+    amiri_bold_path = "/app/backend/fonts/Amiri-Bold.ttf"
+    font_name = "Helvetica"
+    bold_font = "Helvetica-Bold"
+    if os.path.exists(amiri_path):
+        try:
+            pdfmetrics.registerFont(TTFont("Amiri", amiri_path))
+            font_name = "Amiri"
+            if os.path.exists(amiri_bold_path):
+                pdfmetrics.registerFont(TTFont("Amiri-Bold", amiri_bold_path))
+                bold_font = "Amiri-Bold"
+            else:
+                bold_font = "Amiri"
+        except Exception:
+            pass
+
+    output = io.BytesIO()
+    c = canvas.Canvas(output, pagesize=A4)
+    width, height = A4
+
+    c.setFont(bold_font, 20)
+    c.drawRightString(width - 40, height - 50, _ar(f"تقرير الحضور الشهري - {month}"))
+    c.setFont(font_name, 11)
+    c.drawRightString(width - 40, height - 75, _ar(f"تاريخ الإصدار: {datetime.now().strftime('%Y-%m-%d %H:%M')}"))
+    c.drawRightString(width - 40, height - 92, _ar(f"إجمالي السجلات: {data['total_records']}"))
+
+    y = height - 130
+    for grp in data["groups"]:
+        if y < 100:
+            c.showPage()
+            y = height - 60
+        # Employee header
+        c.setFillColorRGB(0, 0.36, 0.59)
+        c.rect(30, y - 5, width - 60, 26, fill=True, stroke=False)
+        c.setFillColorRGB(1, 1, 1)
+        c.setFont(bold_font, 12)
+        c.drawRightString(width - 40, y + 5, _ar(f"{grp['employee_name']} (رقم: {grp['employee_number']})"))
+        c.setFont(font_name, 9)
+        c.drawString(50, y + 5, _ar(f"يدوي: {grp['manual_count']} | تلقائي: {grp['auto_count']} | الإجمالي: {grp['total_days']}"))
+        c.setFillColorRGB(0, 0, 0)
+        y -= 30
+        c.setFont(font_name, 10)
+        for rec in grp["records"]:
+            if y < 60:
+                c.showPage()
+                y = height - 60
+                c.setFont(font_name, 10)
+            src = "تلقائي - طلب إجازة" if rec.get("source") == "طلب_إجازة" else "يدوي"
+            checkout_time = rec["check_out"][11:19] if rec.get("check_out") else "—"
+            c.drawRightString(width - 60, y, _ar(rec["date"]))
+            c.drawRightString(width - 180, y, checkout_time)
+            c.drawRightString(width - 300, y, _ar(src))
+            y -= 16
+        y -= 10
+
+    c.save()
+    output.seek(0)
+    return StreamingResponse(
+        output,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=attendance_{month}.pdf"}
+    )
+
 async def export_pdf(request: Request, employee_id: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None, status: Optional[str] = None):
     db = request.state.db
     user = await get_current_user(request)

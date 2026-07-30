@@ -49,6 +49,46 @@ code {
   --radius: 1rem;
 }
 
+.dark {
+  --background: 222 47% 11%;
+  --foreground: 210 40% 96%;
+  --card: 222 40% 15%;
+  --card-foreground: 210 40% 96%;
+  --popover: 222 40% 15%;
+  --popover-foreground: 210 40% 96%;
+  --primary: 202 90% 55%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 45 79% 62%;
+  --secondary-foreground: 0 0% 10%;
+  --muted: 217 33% 20%;
+  --muted-foreground: 215 20% 65%;
+  --accent: 217 33% 20%;
+  --accent-foreground: 210 40% 96%;
+  --destructive: 0 74% 55%;
+  --destructive-foreground: 210 40% 96%;
+  --border: 217 33% 25%;
+  --input: 217 33% 25%;
+  --ring: 202 90% 55%;
+}
+
+.dark body {
+  background-color: #0f172a;
+  color: #e2e8f0;
+}
+
+.dark .glass-card {
+  @apply bg-slate-800/70 border-slate-700/60;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+
+.dark .glass-card-dense {
+  @apply bg-slate-800/90 border-slate-700/60;
+}
+
+.dark .input-glass {
+  @apply bg-slate-900/60 border-slate-700/60 text-slate-100 placeholder:text-slate-500;
+}
+
 @layer base {
   [data-debug-wrapper="true"] {
     display: contents !important;

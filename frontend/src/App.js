@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SettingsProvider } from './contexts/SettingsContext';
+import { ThemeProvider } from './contexts/ThemeContext';
 import { Toaster } from '@/components/ui/sonner';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
@@ -15,8 +16,11 @@ import AttendancePage from './pages/AttendancePage';
 import AuditLogPage from './pages/AuditLogPage';
 import DepartmentManagePage from './pages/DepartmentManagePage';
 import SettingsPage from './pages/SettingsPage';
+import ChangePasswordPage from './pages/ChangePasswordPage';
 import Sidebar from './components/Sidebar';
 import NotificationBell from './components/NotificationBell';
+import TopBar from './components/TopBar';
+import Footer from './components/Footer';
 import './App.css';
 
 const ProtectedRoute = ({ children }) => {
@@ -36,10 +40,14 @@ const ProtectedRoute = ({ children }) => {
 };
 
 const DashboardLayout = ({ children }) => (
-  <div className="min-h-screen flex" data-testid="dashboard-layout">
+  <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100" data-testid="dashboard-layout">
     <Sidebar />
+    <TopBar />
     <NotificationBell />
-    <main className="flex-1 mr-64 p-8 pt-20">{children}</main>
+    <main className="flex-1 mr-64 p-8 pt-24 flex flex-col">
+      <div className="flex-1">{children}</div>
+      <Footer />
+    </main>
   </div>
 );
 
@@ -48,28 +56,31 @@ const wrap = (Page) => <ProtectedRoute><DashboardLayout><Page /></DashboardLayou
 function App() {
   return (
     <AuthProvider>
-      <SettingsProvider>
-        <BrowserRouter>
-          <div className="App">
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/dashboard" element={wrap(DashboardPage)} />
-              <Route path="/attendance" element={wrap(AttendancePage)} />
-              <Route path="/leave-requests" element={wrap(LeaveRequestsPage)} />
-              <Route path="/my-leaves" element={wrap(MyLeavesPage)} />
-              <Route path="/employees" element={wrap(EmployeesPage)} />
-              <Route path="/organization" element={wrap(OrganizationPage)} />
-              <Route path="/reports" element={wrap(ReportsPage)} />
-              <Route path="/audit-logs" element={wrap(AuditLogPage)} />
-              <Route path="/department-manage" element={wrap(DepartmentManagePage)} />
-              <Route path="/settings" element={wrap(SettingsPage)} />
-              <Route path="/notifications" element={wrap(NotificationsPage)} />
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
-            <Toaster position="top-center" richColors />
-          </div>
-        </BrowserRouter>
-      </SettingsProvider>
+      <ThemeProvider>
+        <SettingsProvider>
+          <BrowserRouter>
+            <div className="App">
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/dashboard" element={wrap(DashboardPage)} />
+                <Route path="/attendance" element={wrap(AttendancePage)} />
+                <Route path="/leave-requests" element={wrap(LeaveRequestsPage)} />
+                <Route path="/my-leaves" element={wrap(MyLeavesPage)} />
+                <Route path="/employees" element={wrap(EmployeesPage)} />
+                <Route path="/organization" element={wrap(OrganizationPage)} />
+                <Route path="/reports" element={wrap(ReportsPage)} />
+                <Route path="/audit-logs" element={wrap(AuditLogPage)} />
+                <Route path="/department-manage" element={wrap(DepartmentManagePage)} />
+                <Route path="/settings" element={wrap(SettingsPage)} />
+                <Route path="/change-password" element={wrap(ChangePasswordPage)} />
+                <Route path="/notifications" element={wrap(NotificationsPage)} />
+                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              </Routes>
+              <Toaster position="top-center" richColors />
+            </div>
+          </BrowserRouter>
+        </SettingsProvider>
+      </ThemeProvider>
     </AuthProvider>
   );
 }

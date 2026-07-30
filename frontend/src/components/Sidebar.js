@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import {
-  LayoutDashboard, FileText, Users, Bell, LogOut, Calendar, Building2, BarChart3, Clock, Shield, Briefcase, Settings
+  LayoutDashboard, FileText, Users, Bell, LogOut, Calendar, Building2, BarChart3, Clock, Shield, Briefcase, Settings, KeyRound
 } from 'lucide-react';
 
 const Sidebar = () => {
@@ -27,6 +27,7 @@ const Sidebar = () => {
     { path: '/reports', label: 'التقارير', icon: BarChart3, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
     { path: '/audit-logs', label: 'سجل التدقيق', icon: Shield, roles: ['مدير_نظام', 'إدارة_عليا'] },
     { path: '/settings', label: 'الإعدادات', icon: Settings, roles: ['مدير_نظام'] },
+    { path: '/change-password', label: 'تغيير كلمة المرور', icon: KeyRound, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
     { path: '/notifications', label: 'التنبيهات', icon: Bell, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] }
   ];
 

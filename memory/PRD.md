@@ -20,6 +20,14 @@
 - Multi-level approval (≤7 = section only, 8-14 = section→dept, >14 = section→dept→senior)
 - Notification bell with pending count + polling
 
+### Iteration 6 (2026-07-30) - Themes, OTP, Reports, Credit
+- ✅ **Dark/Light theme** (`ThemeContext` + `TopBar` toggle + tailwind `.dark` variants in index.css) — user preference persisted in localStorage
+- ✅ **Live clock + date** in fixed TopBar across all dashboard pages (updates every second, ar-EG locale)
+- ✅ **Developer credit footer** "مطور النظام - المهندس معاد كاظم" on every screen
+- ✅ **Password change**: `/api/auth/password/change` — Admin requires OTP (fixed recipient `muaadsk@gmail.com`), all other roles change without OTP. New page `/change-password` with role-aware UI
+- ✅ **OTP infrastructure**: `/api/auth/password/otp` generates 6-digit code (10 min expiry, max 5 attempts). Resend integration wired via `send_otp_email` — falls back to MOCKED delivery (returns `dev_code` and shows toast) if `RESEND_API_KEY` is not set. AWAITING RESEND KEY from user to enable real emails.
+- ✅ **Monthly attendance report**: `/api/reports/attendance/monthly` (JSON) + `/api/reports/attendance/monthly/pdf` (Arabic Amiri PDF) grouped per employee with manual/auto counts. New "تقرير الحضور الشهري" tab in Reports page with month picker.
+
 ### Iteration 5 (2026-07-30)
 - ✅ **Attendance simplified**: Removed manual check-in. Only check-out remains. Submitting any leave request auto-registers check-out at the same moment (source="طلب_إجازة"), verified via curl + screenshot.
 - ✅ **Dynamic leave types**: Admin can add/delete custom leave types from Settings page. Default 5 are locked. `LeaveType` enum removed from request models; validated dynamically. Deletion blocked when type is in use. Verified via curl (add/duplicate/delete-default/delete-used/delete-unused) + screenshot.
