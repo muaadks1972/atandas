@@ -20,6 +20,9 @@
 - Multi-level approval (≤7 = section only, 8-14 = section→dept, >14 = section→dept→senior)
 - Notification bell with pending count + polling
 
+### Iteration 5 (2026-07-30)
+- ✅ **Attendance simplified**: Removed manual check-in. Only check-out remains. Submitting any leave request auto-registers check-out at the same moment (source="طلب_إجازة"), verified via curl + screenshot.
+
 ### Iteration 4 (5 new features)
 - ✅ **Attendance/Zamniya**: Live clock (Arabic locale) + check-in/check-out + attendance history + notes + fingerprint verification field (ready for Hikvision)
 - ✅ **Leave extension/cancellation**: Employee can extend approved leave (creates new pending request) or cancel/return early (refunds balance if already deducted)

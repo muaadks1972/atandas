@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Request, UploadFile, File
 from pydantic import BaseModel
 from models import LeaveRequestCreate, LeaveRequestResponse, ApprovalRequest, LeaveStatus, UserRole
 from routes.auth_routes import get_current_user
+from routes.attendance_routes import register_checkout
 from utils import log_audit, create_notification
 import uuid
 from datetime import datetime, timezone
@@ -50,7 +51,11 @@ async def create_leave_request(
     await db.leave_requests.insert_one(leave_request)
     
     await log_audit(db, user.id, "طلب_إجازة_جديد", f"نوع: {leave_data.leave_type.value}, من {leave_data.start_date} إلى {leave_data.end_date}", request)
-    
+
+    # Auto-register check-out at the same moment the request is sent to the manager
+    if not is_official_duty:
+        await register_checkout(db, user.id, notes=f"انصراف تلقائي عند تقديم طلب إجازة ({leave_data.leave_type.value})", source="طلب_إجازة")
+
     # Only notify manager if the request is ready for review (not waiting for attachment)
     if user.direct_manager_id and not is_official_duty:
         await create_notification(
@@ -114,7 +119,10 @@ async def upload_attachment(
     if leave_req.get("status") == LeaveStatus.PENDING_ATTACHMENT.value:
         update_fields["status"] = LeaveStatus.PENDING.value
         update_fields["updated_at"] = datetime.now(timezone.utc).isoformat()
-        
+
+        # Auto check-out at the moment the request effectively reaches the manager
+        await register_checkout(db, user.id, notes="انصراف تلقائي عند إرسال طلب واجب رسمي", source="طلب_إجازة")
+
         if user.direct_manager_id:
             await create_notification(
                 db,
