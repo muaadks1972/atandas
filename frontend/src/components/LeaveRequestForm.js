@@ -106,7 +106,7 @@ const LeaveRequestForm = ({ onSuccess }) => {
           <SelectTrigger className="input-glass" data-testid="leave-type-select">
             <SelectValue placeholder="اختر نوع الإجازة" />
           </SelectTrigger>
-          <SelectContent className="glass-card-dense">
+          <SelectContent>
             {leaveTypes.map((type) => (
               <SelectItem key={type.name} value={type.name} data-testid={`leave-type-${type.name}`}>
                 {type.label || type.name}
