@@ -1,0 +1,22 @@
+{
+  "summary": "Verified fix for 'مشكلة التقارير pdf'. Backend: added 6 new pytest cases covering /api/reports/leaves/export/pdf (with/without filters + auth), /api/reports/attendance/monthly (JSON with month=2026-07), and /api/reports/attendance/monthly/pdf (with month and default). All 12 TestReports tests pass (100%). Content-Type application/pdf, valid %PDF magic bytes, sizes ~36KB (>>5KB). Frontend: Logged in as admin, navigated to /reports; clicking export-pdf-button on Leaves tab downloaded leaves_report_*.pdf (36867 bytes, %PDF header). Switched to tab-attendance, set month=2026-07, applied, clicked att-pdf-button which downloaded attendance_2026-07.pdf (36386 bytes, %PDF header). Success toast 'تم تحميل التقرير بصيغة PDF' visible. Arabic reshaping working (Amiri font registered). The dropped @router.get('/leaves/export/pdf') decorator is now correctly present.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "monthly_attendance_pdf calls monthly_attendance(request, month) directly and treats the returned dict fine, but if monthly_attendance is ever changed to return a Response object this internal reuse will break. Consider extracting the aggregation into a shared helper _aggregate_monthly(db, month).",
+    "PDF layout uses fixed x_positions and crops employee_name[:25]; long Arabic names may overflow columns. Minor UX polish, not a bug."
+  ],
+  "updated_files": ["/app/backend/tests/backend_test.py"],
+  "success_rate": {"backend": "100% (12/12 TestReports)", "frontend": "100% (both PDF downloads)"},
+  "test_credentials": "admin@airport.gov / Admin@123",
+  "seed_data_creation": "None (used pre-seeded leave requests and July 2026 attendance records)",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Reports PDF endpoints fully verified (leaves + monthly attendance). Both endpoints return valid PDFs (~36KB) with Arabic content via arabic_reshaper+bidi and Amiri font. Frontend download flow works via data-testid: export-pdf-button (leaves tab) and att-pdf-button (attendance tab, requires month input). backend_test.py::TestReports has 12 tests covering all report exports (json/csv/excel/pdf/monthly).",
+  "rca of the issue": "Root cause was a missing FastAPI route decorator: the line `@router.get('/leaves/export/pdf')` above the `export_pdf` function had been accidentally removed by a prior edit, making the endpoint unroutable → 404 for users clicking 'تصدير PDF'. Fix: decorator restored (line 259 of /app/backend/routes/reports_routes.py). Reproduction pre-fix: GET /api/reports/leaves/export/pdf → 404. Post-fix: 200 with application/pdf and %PDF bytes (verified via pytest test_export_pdf and test_export_pdf_with_filters). Mitigation: consider an integration smoke test that hits every registered route to catch missing decorators (or use FastAPI's app.routes introspection in CI)."
+}

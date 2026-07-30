@@ -256,6 +256,7 @@ async def monthly_attendance_pdf(request: Request, month: Optional[str] = None):
         headers={"Content-Disposition": f"attachment; filename=attendance_{month}.pdf"}
     )
 
+@router.get("/leaves/export/pdf")
 async def export_pdf(request: Request, employee_id: Optional[str] = None, start_date: Optional[str] = None, end_date: Optional[str] = None, status: Optional[str] = None):
     db = request.state.db
     user = await get_current_user(request)

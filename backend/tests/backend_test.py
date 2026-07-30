@@ -206,6 +206,48 @@ class TestReports:
         r = requests.get(f"{API}/reports/leaves")
         assert r.status_code in (401, 403)
 
+    # ----- New: leaves PDF with filters and monthly attendance -----
+    def test_export_pdf_with_filters(self, admin_headers):
+        r = requests.get(
+            f"{API}/reports/leaves/export/pdf",
+            params={"status": "قيد_الانتظار", "start_date": "2020-01-01", "end_date": "2030-12-31"},
+            headers=admin_headers,
+        )
+        assert r.status_code == 200
+        assert "pdf" in r.headers.get("content-type", "").lower()
+        assert r.content[:4] == b"%PDF"
+        assert len(r.content) > 500
+
+    def test_leaves_pdf_requires_auth(self):
+        r = requests.get(f"{API}/reports/leaves/export/pdf")
+        assert r.status_code in (401, 403)
+
+    def test_monthly_attendance_json(self, admin_headers):
+        r = requests.get(f"{API}/reports/attendance/monthly", params={"month": "2026-07"}, headers=admin_headers)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert data["month"] == "2026-07"
+        assert "groups" in data and isinstance(data["groups"], list)
+        assert "total_records" in data and isinstance(data["total_records"], int)
+
+    def test_monthly_attendance_pdf_with_month(self, admin_headers):
+        r = requests.get(f"{API}/reports/attendance/monthly/pdf", params={"month": "2026-07"}, headers=admin_headers)
+        assert r.status_code == 200, r.text
+        assert "pdf" in r.headers.get("content-type", "").lower()
+        assert r.content[:4] == b"%PDF"
+        assert len(r.content) > 500
+        cd = r.headers.get("content-disposition", "")
+        assert "attendance_2026-07.pdf" in cd
+
+    def test_monthly_attendance_pdf_default_month(self, admin_headers):
+        r = requests.get(f"{API}/reports/attendance/monthly/pdf", headers=admin_headers)
+        assert r.status_code == 200, r.text
+        assert r.content[:4] == b"%PDF"
+
+    def test_monthly_attendance_pdf_requires_auth(self):
+        r = requests.get(f"{API}/reports/attendance/monthly/pdf")
+        assert r.status_code in (401, 403)
+
 
 # ---------- Leave attachment upload ----------
 class TestLeaveAttachment:
