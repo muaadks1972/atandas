@@ -7,8 +7,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Upload, FileCheck, Clock, Calendar } from 'lucide-react';
+import { useSettings } from '../contexts/SettingsContext';
 
 const LeaveRequestForm = ({ onSuccess }) => {
+  const { settings } = useSettings();
   const [formData, setFormData] = useState({
     leave_type: '',
     start_date: '',
@@ -26,20 +28,15 @@ const LeaveRequestForm = ({ onSuccess }) => {
     return () => clearInterval(t);
   }, []);
 
-  const leaveTypes = [
-    { value: 'سنوية', label: 'إجازة سنوية' },
-    { value: 'مرضية', label: 'إجازة مرضية' },
-    { value: 'طارئة', label: 'إجازة طارئة' },
-    { value: 'واجب_رسمي', label: 'واجب رسمي' },
-    { value: 'بدون_راتب', label: 'إجازة بدون راتب' }
-  ];
+  const leaveTypes = settings.leave_types || [];
+  const selectedType = leaveTypes.find(t => t.name === formData.leave_type);
+  const isOfficialDuty = formData.leave_type === 'واجب_رسمي';
+  const requiresAttachment = !!selectedType?.requires_attachment;
 
   const calculateDays = (start, end) => {
     if (!start || !end) return 0;
     return Math.ceil(Math.abs(new Date(end) - new Date(start)) / (1000 * 60 * 60 * 24)) + 1;
   };
-
-  const isOfficialDuty = formData.leave_type === 'واجب_رسمي';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -52,8 +49,8 @@ const LeaveRequestForm = ({ onSuccess }) => {
       toast.error('تاريخ النهاية يجب أن يكون بعد تاريخ البداية');
       return;
     }
-    if (isOfficialDuty && !attachment) {
-      toast.error('يرجى رفع صورة كتاب التكليف للواجب الرسمي');
+    if (requiresAttachment && !attachment) {
+      toast.error('هذا النوع من الإجازة يتطلب مرفق');
       return;
     }
 
@@ -61,7 +58,6 @@ const LeaveRequestForm = ({ onSuccess }) => {
     try {
       const res = await api.post('/leave-requests', { ...formData, days_count: days });
       const requestId = res.data.id;
-
       if (attachment) {
         const formDataFile = new FormData();
         formDataFile.append('file', attachment);
@@ -69,7 +65,6 @@ const LeaveRequestForm = ({ onSuccess }) => {
           headers: { 'Content-Type': 'multipart/form-data' }
         });
       }
-
       toast.success('تم تقديم طلب الإجازة بنجاح');
       onSuccess();
     } catch (error) {
@@ -81,12 +76,11 @@ const LeaveRequestForm = ({ onSuccess }) => {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5" data-testid="leave-request-form">
-      {/* Header with Logo + Live Submission Timestamp */}
       <div className="bg-gradient-to-l from-primary/5 to-secondary/5 rounded-2xl p-4 border border-primary/10">
         <div className="flex items-center gap-3">
           <img src="/logo.jpg" alt="شعار الشركة" className="w-14 h-14 object-contain" />
           <div className="flex-1">
-            <h3 className="font-bold text-primary font-heading text-sm">الشركة العامة لإدارة المطارات والملاحة الجوية</h3>
+            <h3 className="font-bold text-primary font-heading text-sm">{settings.company_name}</h3>
             <p className="text-xs text-slate-600">نموذج تقديم طلب إجازة</p>
           </div>
         </div>
@@ -114,7 +108,10 @@ const LeaveRequestForm = ({ onSuccess }) => {
           </SelectTrigger>
           <SelectContent className="glass-card-dense">
             {leaveTypes.map((type) => (
-              <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
+              <SelectItem key={type.name} value={type.name} data-testid={`leave-type-${type.name}`}>
+                {type.label || type.name}
+                {type.requires_attachment && <span className="text-xs text-slate-500 ms-2">(مرفق مطلوب)</span>}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -157,7 +154,7 @@ const LeaveRequestForm = ({ onSuccess }) => {
 
       <div>
         <Label className="text-slate-700 font-semibold mb-2 block">
-          مرفق {isOfficialDuty ? <span className="text-danger">*</span> : <span className="text-slate-500 text-xs">(اختياري - متاح لجميع أنواع الإجازات)</span>}
+          مرفق {requiresAttachment ? <span className="text-danger">*</span> : <span className="text-slate-500 text-xs">(اختياري)</span>}
         </Label>
         <div className="relative">
           <input type="file" id="attachment" accept="image/*,application/pdf" onChange={(e) => setAttachment(e.target.files[0])} className="hidden" data-testid="attachment-input" />
@@ -170,7 +167,7 @@ const LeaveRequestForm = ({ onSuccess }) => {
           </label>
         </div>
         <p className="text-xs text-slate-500 mt-2">
-          {isOfficialDuty ? 'ارفع صورة كتاب التكليف الرسمي' : 'يمكنك إرفاق أي مستند داعم (تقرير طبي، وثيقة، إلخ)'}
+          {requiresAttachment ? 'المرفق مطلوب لهذا النوع من الإجازات' : 'يمكنك إرفاق أي مستند داعم'}
         </p>
       </div>
 

@@ -27,13 +27,13 @@ async def create_leave_request(
     leave_request_id = str(uuid.uuid4())
     
     # Official duty requires attachment - start as PENDING_ATTACHMENT
-    is_official_duty = leave_data.leave_type.value == "واجب_رسمي"
+    is_official_duty = leave_data.leave_type == "واجب_رسمي"
     initial_status = LeaveStatus.PENDING_ATTACHMENT.value if is_official_duty else LeaveStatus.PENDING.value
     
     leave_request = {
         "id": leave_request_id,
         "employee_id": user.id,
-        "leave_type": leave_data.leave_type.value,
+        "leave_type": leave_data.leave_type,
         "start_date": leave_data.start_date,
         "end_date": leave_data.end_date,
         "days_count": leave_data.days_count,
@@ -50,11 +50,11 @@ async def create_leave_request(
     
     await db.leave_requests.insert_one(leave_request)
     
-    await log_audit(db, user.id, "طلب_إجازة_جديد", f"نوع: {leave_data.leave_type.value}, من {leave_data.start_date} إلى {leave_data.end_date}", request)
+    await log_audit(db, user.id, "طلب_إجازة_جديد", f"نوع: {leave_data.leave_type}, من {leave_data.start_date} إلى {leave_data.end_date}", request)
 
     # Auto-register check-out at the same moment the request is sent to the manager
     if not is_official_duty:
-        await register_checkout(db, user.id, notes=f"انصراف تلقائي عند تقديم طلب إجازة ({leave_data.leave_type.value})", source="طلب_إجازة")
+        await register_checkout(db, user.id, notes=f"انصراف تلقائي عند تقديم طلب إجازة ({leave_data.leave_type})", source="طلب_إجازة")
 
     # Only notify manager if the request is ready for review (not waiting for attachment)
     if user.direct_manager_id and not is_official_duty:
@@ -62,7 +62,7 @@ async def create_leave_request(
             db,
             user.direct_manager_id,
             "طلب_إجازة_جديد",
-            f"طلب إجازة جديد من {user.full_name} - {leave_data.leave_type.value}"
+            f"طلب إجازة جديد من {user.full_name} - {leave_data.leave_type}"
         )
     
     return LeaveRequestResponse(

@@ -118,7 +118,7 @@ class LeaveRequest(BaseModel):
     
     id: str
     employee_id: str
-    leave_type: LeaveType
+    leave_type: str
     start_date: str
     end_date: str
     days_count: int
@@ -133,7 +133,7 @@ class LeaveRequest(BaseModel):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class LeaveRequestCreate(BaseModel):
-    leave_type: LeaveType
+    leave_type: str
     start_date: str
     end_date: str
     days_count: int
@@ -147,7 +147,7 @@ class LeaveRequestResponse(BaseModel):
     id: str
     employee_id: str
     employee_name: Optional[str] = None
-    leave_type: LeaveType
+    leave_type: str
     start_date: str
     end_date: str
     days_count: int

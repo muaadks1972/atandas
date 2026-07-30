@@ -3,11 +3,20 @@ import api from '../api/axios';
 
 const SettingsContext = createContext(null);
 
+const DEFAULT_LEAVE_TYPES = [
+  { name: 'سنوية', label: 'إجازة سنوية', requires_attachment: false, is_default: true },
+  { name: 'مرضية', label: 'إجازة مرضية', requires_attachment: false, is_default: true },
+  { name: 'طارئة', label: 'إجازة طارئة', requires_attachment: false, is_default: true },
+  { name: 'واجب_رسمي', label: 'واجب رسمي', requires_attachment: true, is_default: true },
+  { name: 'بدون_راتب', label: 'إجازة بدون راتب', requires_attachment: false, is_default: true },
+];
+
 const DEFAULTS = {
   logo_url: '/logo.jpg',
   primary_color: '#005B96',
   secondary_color: '#D4AF37',
-  company_name: 'الشركة العامة لإدارة المطارات والملاحة الجوية'
+  company_name: 'الشركة العامة لإدارة المطارات والملاحة الجوية',
+  leave_types: DEFAULT_LEAVE_TYPES,
 };
 
 const hexToHsl = (hex) => {
@@ -43,8 +52,10 @@ export const SettingsProvider = ({ children }) => {
   const refetch = async () => {
     try {
       const res = await api.get('/settings');
-      setSettings({ ...DEFAULTS, ...res.data });
-      applyColors({ ...DEFAULTS, ...res.data });
+      const merged = { ...DEFAULTS, ...res.data };
+      if (!merged.leave_types || merged.leave_types.length === 0) merged.leave_types = DEFAULT_LEAVE_TYPES;
+      setSettings(merged);
+      applyColors(merged);
     } catch (e) {
       // Use defaults silently (settings API may 401 for logged-out users)
     } finally {
@@ -52,9 +63,7 @@ export const SettingsProvider = ({ children }) => {
     }
   };
 
-  useEffect(() => {
-    refetch();
-  }, []);
+  useEffect(() => { refetch(); }, []);
 
   return (
     <SettingsContext.Provider value={{ settings, refetch, loaded }}>
