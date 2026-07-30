@@ -7,13 +7,14 @@ import DashboardPage from './pages/DashboardPage';
 import LeaveRequestsPage from './pages/LeaveRequestsPage';
 import MyLeavesPage from './pages/MyLeavesPage';
 import EmployeesPage from './pages/EmployeesPage';
+import OrganizationPage from './pages/OrganizationPage';
+import ReportsPage from './pages/ReportsPage';
 import NotificationsPage from './pages/NotificationsPage';
 import Sidebar from './components/Sidebar';
 import './App.css';
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
-
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -24,24 +25,16 @@ const ProtectedRoute = ({ children }) => {
       </div>
     );
   }
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
+  if (!user) return <Navigate to="/login" replace />;
   return children;
 };
 
-const DashboardLayout = ({ children }) => {
-  return (
-    <div className="min-h-screen flex" data-testid="dashboard-layout">
-      <Sidebar />
-      <main className="flex-1 mr-64 p-8">
-        {children}
-      </main>
-    </div>
-  );
-};
+const DashboardLayout = ({ children }) => (
+  <div className="min-h-screen flex" data-testid="dashboard-layout">
+    <Sidebar />
+    <main className="flex-1 mr-64 p-8">{children}</main>
+  </div>
+);
 
 function App() {
   return (
@@ -50,62 +43,13 @@ function App() {
         <div className="App">
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <DashboardLayout>
-                    <DashboardPage />
-                  </DashboardLayout>
-                </ProtectedRoute>
-              }
-            />
-            
-            <Route
-              path="/leave-requests"
-              element={
-                <ProtectedRoute>
-                  <DashboardLayout>
-                    <LeaveRequestsPage />
-                  </DashboardLayout>
-                </ProtectedRoute>
-              }
-            />
-            
-            <Route
-              path="/my-leaves"
-              element={
-                <ProtectedRoute>
-                  <DashboardLayout>
-                    <MyLeavesPage />
-                  </DashboardLayout>
-                </ProtectedRoute>
-              }
-            />
-            
-            <Route
-              path="/employees"
-              element={
-                <ProtectedRoute>
-                  <DashboardLayout>
-                    <EmployeesPage />
-                  </DashboardLayout>
-                </ProtectedRoute>
-              }
-            />
-            
-            <Route
-              path="/notifications"
-              element={
-                <ProtectedRoute>
-                  <DashboardLayout>
-                    <NotificationsPage />
-                  </DashboardLayout>
-                </ProtectedRoute>
-              }
-            />
-            
+            <Route path="/dashboard" element={<ProtectedRoute><DashboardLayout><DashboardPage /></DashboardLayout></ProtectedRoute>} />
+            <Route path="/leave-requests" element={<ProtectedRoute><DashboardLayout><LeaveRequestsPage /></DashboardLayout></ProtectedRoute>} />
+            <Route path="/my-leaves" element={<ProtectedRoute><DashboardLayout><MyLeavesPage /></DashboardLayout></ProtectedRoute>} />
+            <Route path="/employees" element={<ProtectedRoute><DashboardLayout><EmployeesPage /></DashboardLayout></ProtectedRoute>} />
+            <Route path="/organization" element={<ProtectedRoute><DashboardLayout><OrganizationPage /></DashboardLayout></ProtectedRoute>} />
+            <Route path="/reports" element={<ProtectedRoute><DashboardLayout><ReportsPage /></DashboardLayout></ProtectedRoute>} />
+            <Route path="/notifications" element={<ProtectedRoute><DashboardLayout><NotificationsPage /></DashboardLayout></ProtectedRoute>} />
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
           </Routes>
           <Toaster position="top-center" richColors />

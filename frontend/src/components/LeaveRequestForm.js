@@ -5,13 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Upload, FileCheck } from 'lucide-react';
 
 const LeaveRequestForm = ({ onSuccess }) => {
   const [formData, setFormData] = useState({
@@ -22,6 +17,7 @@ const LeaveRequestForm = ({ onSuccess }) => {
     order_number: '',
     destination: ''
   });
+  const [attachment, setAttachment] = useState(null);
   const [loading, setLoading] = useState(false);
 
   const leaveTypes = [
@@ -37,31 +33,40 @@ const LeaveRequestForm = ({ onSuccess }) => {
     const startDate = new Date(start);
     const endDate = new Date(end);
     const diffTime = Math.abs(endDate - startDate);
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-    return diffDays;
+    return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
   };
+
+  const isOfficialDuty = formData.leave_type === 'واجب_رسمي';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
     if (!formData.leave_type || !formData.start_date || !formData.end_date || !formData.reason) {
       toast.error('يرجى ملء جميع الحقول المطلوبة');
       return;
     }
-
     const days = calculateDays(formData.start_date, formData.end_date);
     if (days <= 0) {
       toast.error('تاريخ النهاية يجب أن يكون بعد تاريخ البداية');
       return;
     }
+    if (isOfficialDuty && !attachment) {
+      toast.error('يرجى رفع صورة كتاب التكليف للواجب الرسمي');
+      return;
+    }
 
     setLoading(true);
-
     try {
-      await api.post('/leave-requests', {
-        ...formData,
-        days_count: days
-      });
+      const res = await api.post('/leave-requests', { ...formData, days_count: days });
+      const requestId = res.data.id;
+
+      if (attachment) {
+        const formDataFile = new FormData();
+        formDataFile.append('file', attachment);
+        await api.post(`/leave-requests/${requestId}/upload`, formDataFile, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+      }
+
       toast.success('تم تقديم طلب الإجازة بنجاح');
       onSuccess();
     } catch (error) {
@@ -74,21 +79,14 @@ const LeaveRequestForm = ({ onSuccess }) => {
   return (
     <form onSubmit={handleSubmit} className="space-y-6" data-testid="leave-request-form">
       <div>
-        <Label htmlFor="leave_type" className="text-slate-700 font-semibold mb-2 block">
-          نوع الإجازة <span className="text-danger">*</span>
-        </Label>
-        <Select
-          value={formData.leave_type}
-          onValueChange={(value) => setFormData({ ...formData, leave_type: value })}
-        >
+        <Label className="text-slate-700 font-semibold mb-2 block">نوع الإجازة <span className="text-danger">*</span></Label>
+        <Select value={formData.leave_type} onValueChange={(v) => setFormData({ ...formData, leave_type: v })}>
           <SelectTrigger className="input-glass" data-testid="leave-type-select">
             <SelectValue placeholder="اختر نوع الإجازة" />
           </SelectTrigger>
           <SelectContent className="glass-card-dense">
             {leaveTypes.map((type) => (
-              <SelectItem key={type.value} value={type.value}>
-                {type.label}
-              </SelectItem>
+              <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -96,95 +94,70 @@ const LeaveRequestForm = ({ onSuccess }) => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <Label htmlFor="start_date" className="text-slate-700 font-semibold mb-2 block">
-            تاريخ البداية <span className="text-danger">*</span>
-          </Label>
-          <Input
-            id="start_date"
-            type="date"
-            value={formData.start_date}
-            onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-            className="input-glass"
-            data-testid="start-date-input"
-          />
+          <Label className="text-slate-700 font-semibold mb-2 block">تاريخ البداية <span className="text-danger">*</span></Label>
+          <Input type="date" value={formData.start_date} onChange={(e) => setFormData({ ...formData, start_date: e.target.value })} className="input-glass" data-testid="start-date-input" />
         </div>
-
         <div>
-          <Label htmlFor="end_date" className="text-slate-700 font-semibold mb-2 block">
-            تاريخ النهاية <span className="text-danger">*</span>
-          </Label>
-          <Input
-            id="end_date"
-            type="date"
-            value={formData.end_date}
-            onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
-            className="input-glass"
-            data-testid="end-date-input"
-          />
+          <Label className="text-slate-700 font-semibold mb-2 block">تاريخ النهاية <span className="text-danger">*</span></Label>
+          <Input type="date" value={formData.end_date} onChange={(e) => setFormData({ ...formData, end_date: e.target.value })} className="input-glass" data-testid="end-date-input" />
         </div>
       </div>
 
       {formData.start_date && formData.end_date && (
         <div className="p-3 bg-blue-50 rounded-2xl border border-blue-200">
-          <p className="text-sm text-blue-800">
-            عدد أيام الإجازة: <strong>{calculateDays(formData.start_date, formData.end_date)}</strong> يوم
-          </p>
+          <p className="text-sm text-blue-800">عدد أيام الإجازة: <strong>{calculateDays(formData.start_date, formData.end_date)}</strong> يوم</p>
         </div>
       )}
 
       <div>
-        <Label htmlFor="reason" className="text-slate-700 font-semibold mb-2 block">
-          السبب <span className="text-danger">*</span>
-        </Label>
-        <Textarea
-          id="reason"
-          value={formData.reason}
-          onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
-          placeholder="أدخل سبب الإجازة..."
-          className="input-glass min-h-[100px]"
-          data-testid="reason-textarea"
-        />
+        <Label className="text-slate-700 font-semibold mb-2 block">السبب <span className="text-danger">*</span></Label>
+        <Textarea value={formData.reason} onChange={(e) => setFormData({ ...formData, reason: e.target.value })} placeholder="أدخل سبب الإجازة..." className="input-glass min-h-[100px]" data-testid="reason-textarea" />
       </div>
 
-      {formData.leave_type === 'واجب_رسمي' && (
+      {isOfficialDuty && (
         <>
           <div>
-            <Label htmlFor="order_number" className="text-slate-700 font-semibold mb-2 block">
-              رقم كتاب التكليف
-            </Label>
-            <Input
-              id="order_number"
-              value={formData.order_number}
-              onChange={(e) => setFormData({ ...formData, order_number: e.target.value })}
-              placeholder="مثال: 1234/2024"
-              className="input-glass"
-              data-testid="order-number-input"
-            />
+            <Label className="text-slate-700 font-semibold mb-2 block">رقم كتاب التكليف</Label>
+            <Input value={formData.order_number} onChange={(e) => setFormData({ ...formData, order_number: e.target.value })} placeholder="مثال: 1234/2026" className="input-glass" data-testid="order-number-input" />
           </div>
-
           <div>
-            <Label htmlFor="destination" className="text-slate-700 font-semibold mb-2 block">
-              الجهة/موضوع المهمة
-            </Label>
-            <Input
-              id="destination"
-              value={formData.destination}
-              onChange={(e) => setFormData({ ...formData, destination: e.target.value })}
-              placeholder="مثال: وزارة النقل - اجتماع تنسيقي"
-              className="input-glass"
-              data-testid="destination-input"
-            />
+            <Label className="text-slate-700 font-semibold mb-2 block">الجهة/موضوع المهمة</Label>
+            <Input value={formData.destination} onChange={(e) => setFormData({ ...formData, destination: e.target.value })} placeholder="مثال: وزارة النقل - اجتماع تنسيقي" className="input-glass" data-testid="destination-input" />
           </div>
         </>
       )}
 
+      <div>
+        <Label className="text-slate-700 font-semibold mb-2 block">
+          مرفق {isOfficialDuty && <span className="text-danger">*</span>}
+          {!isOfficialDuty && <span className="text-slate-500 text-xs">(اختياري)</span>}
+        </Label>
+        <div className="relative">
+          <input
+            type="file"
+            id="attachment"
+            accept="image/*,application/pdf"
+            onChange={(e) => setAttachment(e.target.files[0])}
+            className="hidden"
+            data-testid="attachment-input"
+          />
+          <label htmlFor="attachment" className="input-glass w-full flex items-center justify-between cursor-pointer hover:bg-white/90 transition-colors">
+            <div className="flex items-center gap-2">
+              {attachment ? <FileCheck size={20} className="text-success" /> : <Upload size={20} className="text-slate-500" />}
+              <span className="text-slate-700 text-sm">
+                {attachment ? attachment.name : 'اختر ملف PDF أو صورة'}
+              </span>
+            </div>
+            <span className="text-xs text-slate-500">{attachment ? `${(attachment.size / 1024).toFixed(1)} KB` : ''}</span>
+          </label>
+        </div>
+        {isOfficialDuty && (
+          <p className="text-xs text-slate-500 mt-2">ارفع صورة كتاب التكليف الرسمي (PDF أو صورة)</p>
+        )}
+      </div>
+
       <div className="flex gap-3">
-        <Button
-          type="submit"
-          disabled={loading}
-          className="btn-primary flex-1"
-          data-testid="submit-leave-request"
-        >
+        <Button type="submit" disabled={loading} className="btn-primary flex-1" data-testid="submit-leave-request">
           {loading ? 'جاري التقديم...' : 'تقديم الطلب'}
         </Button>
       </div>
