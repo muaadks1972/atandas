@@ -146,12 +146,26 @@ const LeaveRequestsPage = () => {
                     <p className="text-xs text-slate-500 mb-1">عدد الأيام</p>
                     <p className="font-semibold text-slate-800">{request.days_count} يوم</p>
                   </div>
+                  <div>
+                    <p className="text-xs text-slate-500 mb-1">🕐 وقت التقديم الفعلي</p>
+                    <p className="font-semibold text-primary text-sm" data-testid={`submitted-at-${request.id}`}>
+                      {new Date(request.created_at).toLocaleString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
                 </div>
 
                 <div className="mb-4">
                   <p className="text-xs text-slate-500 mb-1">السبب</p>
                   <p className="text-slate-700">{request.reason}</p>
                 </div>
+
+                {request.attachment_url && (
+                  <div className="mb-4">
+                    <a href={request.attachment_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline text-sm inline-flex items-center gap-1">
+                      📎 عرض المرفق المقدم
+                    </a>
+                  </div>
+                )}
 
                 {request.rejection_reason && (
                   <div className="mb-4 p-3 bg-red-50 rounded-2xl border border-red-200">

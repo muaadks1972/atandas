@@ -48,10 +48,16 @@ const LoginPage = () => {
       {/* Login Card */}
       <div className="glass-card-dense relative z-10 w-full max-w-md p-8 sm:p-10" data-testid="login-card">
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-slate-900 mb-2 font-heading" data-testid="login-title">
+          <img
+            src="/logo.jpg"
+            alt="شعار الشركة العامة لإدارة المطارات والملاحة الجوية"
+            className="mx-auto mb-4 w-32 h-32 object-contain drop-shadow-md"
+            data-testid="login-logo"
+          />
+          <h1 className="text-3xl font-bold text-slate-900 mb-2 font-heading" data-testid="login-title">
             نظام إدارة الإجازات
           </h1>
-          <p className="text-slate-600 font-body" data-testid="login-subtitle">
+          <p className="text-slate-600 font-body text-sm" data-testid="login-subtitle">
             الشركة العامة لإدارة المطارات والملاحة الجوية
           </p>
         </div>

@@ -31,9 +31,15 @@ const Sidebar = () => {
 
   return (
     <aside className="fixed right-0 top-0 h-screen w-64 glass-card border-l border-white/40 p-6 flex flex-col z-50 overflow-y-auto" data-testid="sidebar">
-      <div className="mb-6">
-        <h2 className="text-2xl font-bold text-primary font-heading" data-testid="sidebar-title">إدارة الإجازات</h2>
-        <p className="text-xs text-slate-600 mt-1">إدارة المطارات والملاحة الجوية</p>
+      <div className="mb-6 text-center">
+        <img
+          src="/logo.jpg"
+          alt="شعار الشركة"
+          className="w-20 h-20 mx-auto mb-3 object-contain drop-shadow-sm"
+          data-testid="sidebar-logo"
+        />
+        <h2 className="text-lg font-bold text-primary font-heading leading-tight" data-testid="sidebar-title">إدارة الإجازات</h2>
+        <p className="text-[10px] text-slate-500 mt-1 leading-tight">الشركة العامة لإدارة المطارات والملاحة الجوية</p>
       </div>
 
       <div className="mb-6 p-4 bg-white/60 rounded-2xl border border-white/50" data-testid="user-info">

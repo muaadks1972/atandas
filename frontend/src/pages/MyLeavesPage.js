@@ -152,6 +152,10 @@ const MyLeavesPage = () => {
                   <div><p className="text-xs text-slate-500 mb-1">تاريخ النهاية</p><p className="font-semibold text-slate-800">{request.end_date}</p></div>
                   <div><p className="text-xs text-slate-500 mb-1">عدد الأيام</p><p className="font-semibold text-slate-800">{request.days_count} يوم</p></div>
                 </div>
+                <div className="mb-2 flex items-center gap-2 bg-blue-50/50 rounded-xl px-3 py-2 text-xs text-blue-800">
+                  <span>🕐 وقت التقديم الفعلي:</span>
+                  <strong>{new Date(request.created_at).toLocaleString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</strong>
+                </div>
                 <div className="mb-2"><p className="text-xs text-slate-500 mb-1">السبب</p><p className="text-slate-700">{request.reason}</p></div>
                 {request.attachment_url && (
                   <div className="mt-2">
