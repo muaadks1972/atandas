@@ -2,6 +2,7 @@ from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import StreamingResponse
 from routes.auth_routes import get_current_user
 from models import UserRole
+from utils import log_audit
 from typing import Optional
 from datetime import datetime
 import io
@@ -377,3 +378,355 @@ async def export_pdf(request: Request, employee_id: Optional[str] = None, start_
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename=leaves_{datetime.now().strftime('%Y%m%d')}.pdf"}
     )
+
+
+# ============================================================
+# NEW REPORTS: department leaves, early departures, export-all, backup/restore
+# ============================================================
+
+async def _leaves_by_department(db, month: Optional[str]):
+    """Aggregate leaves grouped by department for the given month (YYYY-MM)."""
+    if not month:
+        month = datetime.now().strftime("%Y-%m")
+    prefix = month
+    leaves = await db.leave_requests.find(
+        {"start_date": {"$regex": f"^{prefix}"}},
+        {"_id": 0}
+    ).sort("start_date", 1).to_list(None)
+
+    # Load lookup for users + departments + sections
+    users = {u["id"]: u for u in await db.users.find({}, {"_id": 0}).to_list(None)}
+    depts = {d["id"]: d for d in await db.departments.find({}, {"_id": 0}).to_list(None)}
+
+    grouped = {}
+    NO_DEPT = "__no_dept__"
+    for l in leaves:
+        emp = users.get(l["employee_id"])
+        if not emp:
+            continue
+        dept_id = emp.get("department_id") or NO_DEPT
+        dept_name = depts.get(dept_id, {}).get("name_ar") if dept_id != NO_DEPT else "بدون قسم"
+        if dept_id not in grouped:
+            grouped[dept_id] = {
+                "department_id": dept_id if dept_id != NO_DEPT else None,
+                "department_name": dept_name or "بدون قسم",
+                "total_leaves": 0,
+                "types_breakdown": {},
+                "employees": {}
+            }
+        g = grouped[dept_id]
+        g["total_leaves"] += 1
+        t = l["leave_type"]
+        g["types_breakdown"][t] = g["types_breakdown"].get(t, 0) + 1
+        if emp["id"] not in g["employees"]:
+            g["employees"][emp["id"]] = {
+                "employee_id": emp["id"],
+                "employee_name": emp["full_name"],
+                "employee_number": emp.get("employee_number", ""),
+                "leaves_count": 0,
+                "total_days": 0,
+                "requests": []
+            }
+        e = g["employees"][emp["id"]]
+        e["leaves_count"] += 1
+        e["total_days"] += l.get("days_count", 0)
+        e["requests"].append({
+            "id": l["id"], "leave_type": l["leave_type"],
+            "start_date": l["start_date"], "end_date": l["end_date"],
+            "days_count": l.get("days_count", 0), "status": l.get("status")
+        })
+
+    for g in grouped.values():
+        g["employees"] = list(g["employees"].values())
+    return {"month": month, "groups": list(grouped.values()), "total_records": len(leaves)}
+
+
+@router.get("/leaves/by-department")
+async def leaves_by_department(request: Request, month: Optional[str] = None):
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role not in REPORT_ROLES:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    return await _leaves_by_department(db, month)
+
+
+@router.get("/leaves/by-department/pdf")
+async def leaves_by_department_pdf(request: Request, month: Optional[str] = None):
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role not in REPORT_ROLES:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    data = await _leaves_by_department(db, month)
+    if not month:
+        month = data["month"]
+
+    font_name, bold_font = _register_arabic_font()
+    output = io.BytesIO()
+    c = canvas.Canvas(output, pagesize=A4)
+    width, height = A4
+
+    y = await _draw_header(c, width, height, db, font_name, bold_font,
+        title=f"تقرير إجازات الأقسام - {month}",
+        subtitle_lines=[
+            f"تاريخ الإصدار: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+            f"إجمالي الطلبات: {data['total_records']}"
+        ])
+
+    for grp in data["groups"]:
+        if y < 120:
+            c.showPage()
+            y = await _draw_header(c, width, height, db, font_name, bold_font,
+                title=f"تقرير إجازات الأقسام - {month}", subtitle_lines=[])
+        c.setFillColorRGB(0, 0.36, 0.59)
+        c.rect(30, y - 5, width - 60, 26, fill=True, stroke=False)
+        c.setFillColorRGB(1, 1, 1)
+        c.setFont(bold_font, 12)
+        c.drawRightString(width - 40, y + 5, _ar(f"القسم: {grp['department_name']}"))
+        c.setFont(font_name, 9)
+        types_summary = " | ".join([f"{t.replace('_',' ')}: {n}" for t, n in grp["types_breakdown"].items()])
+        c.drawString(50, y + 5, _ar(f"إجمالي: {grp['total_leaves']} | {types_summary}"))
+        c.setFillColorRGB(0, 0, 0)
+        y -= 30
+        c.setFont(font_name, 10)
+        for emp in grp["employees"]:
+            if y < 60:
+                c.showPage()
+                y = height - 60
+                c.setFont(font_name, 10)
+            c.setFillColorRGB(0.94, 0.96, 1)
+            c.rect(30, y - 3, width - 60, 18, fill=True, stroke=False)
+            c.setFillColorRGB(0, 0, 0)
+            c.drawRightString(width - 40, y + 2, _ar(f"{emp['employee_name']} (رقم: {emp['employee_number']})"))
+            c.drawString(50, y + 2, _ar(f"عدد الطلبات: {emp['leaves_count']} - مجموع الأيام: {emp['total_days']}"))
+            y -= 20
+            for r in emp["requests"]:
+                if y < 60:
+                    c.showPage()
+                    y = height - 60
+                c.drawRightString(width - 60, y, _ar(f"{r['leave_type'].replace('_',' ')} - {r['start_date']} → {r['end_date']}"))
+                c.drawString(60, y, _ar(f"{r['days_count']} يوم - {(r['status'] or '').replace('_',' ')}"))
+                y -= 15
+            y -= 6
+        y -= 10
+
+    c.save()
+    output.seek(0)
+    return StreamingResponse(output, media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=leaves_by_department_{month}.pdf"})
+
+
+@router.get("/early-departures")
+async def early_departures(request: Request, start_date: Optional[str] = None, end_date: Optional[str] = None):
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role not in REPORT_ROLES:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    query = {"leave_type": "مغادرة_مبكرة"}
+    if start_date:
+        query["start_date"] = {"$gte": start_date}
+    if end_date:
+        query["end_date"] = {"$lte": end_date}
+    records = await db.leave_requests.find(query, {"_id": 0}).sort("created_at", -1).to_list(None)
+    for r in records:
+        emp = await db.users.find_one({"id": r["employee_id"]}, {"_id": 0, "full_name": 1, "employee_number": 1, "department_id": 1})
+        r["employee_name"] = emp["full_name"] if emp else "غير معروف"
+        r["employee_number"] = emp.get("employee_number", "") if emp else ""
+        dept = await db.departments.find_one({"id": emp.get("department_id")}, {"_id": 0, "name_ar": 1}) if emp else None
+        r["department_name"] = dept["name_ar"] if dept else "بدون قسم"
+    return {"total": len(records), "records": records}
+
+
+@router.get("/early-departures/pdf")
+async def early_departures_pdf(request: Request, start_date: Optional[str] = None, end_date: Optional[str] = None):
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role not in REPORT_ROLES:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    data = await early_departures(request, start_date, end_date)
+
+    font_name, bold_font = _register_arabic_font()
+    output = io.BytesIO()
+    c = canvas.Canvas(output, pagesize=A4)
+    width, height = A4
+
+    period_label = ""
+    if start_date or end_date:
+        period_label = f"من {start_date or '—'} إلى {end_date or '—'}"
+
+    y = await _draw_header(c, width, height, db, font_name, bold_font,
+        title="تقرير المغادرات المبكرة (الزمنيات)",
+        subtitle_lines=[
+            f"تاريخ الإصدار: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+            f"إجمالي السجلات: {data['total']}",
+            period_label
+        ] if period_label else [
+            f"تاريخ الإصدار: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+            f"إجمالي السجلات: {data['total']}"
+        ])
+
+    c.setFillColorRGB(0, 0.36, 0.59)
+    c.rect(30, y - 5, width - 60, 22, fill=True, stroke=False)
+    c.setFillColorRGB(1, 1, 1)
+    c.setFont(font_name, 10)
+    headers = ["الحالة", "وقت المغادرة", "التاريخ", "القسم", "الموظف"]
+    x_positions = [70, 150, 240, 340, 460]
+    for x, h in zip(x_positions, headers):
+        c.drawString(x, y + 3, _ar(h))
+    c.setFillColorRGB(0, 0, 0)
+    y -= 25
+
+    for r in data["records"]:
+        if y < 60:
+            c.showPage()
+            y = height - 60
+            c.setFont(font_name, 10)
+        try:
+            t = r["created_at"][11:19]
+        except Exception:
+            t = ""
+        c.drawString(70, y, _ar((r.get("status") or "").replace("_", " ")))
+        c.drawString(150, y, t)
+        c.drawString(240, y, r.get("start_date", ""))
+        c.drawString(340, y, _ar(r.get("department_name", "")[:20]))
+        c.drawString(460, y, _ar(r.get("employee_name", "")[:20]))
+        y -= 18
+
+    c.save()
+    output.seek(0)
+    return StreamingResponse(output, media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=early_departures_{datetime.now().strftime('%Y%m%d')}.pdf"})
+
+
+@router.get("/export-all")
+async def export_all_excel(request: Request):
+    """Export ALL system data into one multi-sheet .xlsx file. Admin/Senior only."""
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role not in (UserRole.ADMIN, UserRole.SENIOR_MANAGEMENT):
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    header_fill = PatternFill("solid", fgColor="005B96")
+    header_font = Font(color="FFFFFF", bold=True)
+
+    async def _write_sheet(name, rows, columns):
+        ws = wb.create_sheet(title=name[:31])
+        ws.sheet_view.rightToLeft = True
+        for c_idx, col in enumerate(columns, 1):
+            cell = ws.cell(row=1, column=c_idx, value=col)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal="center")
+        for r_idx, row in enumerate(rows, 2):
+            for c_idx, col in enumerate(columns, 1):
+                val = row.get(col)
+                if isinstance(val, (dict, list)):
+                    val = str(val)
+                ws.cell(row=r_idx, column=c_idx, value=val)
+        for col_cells in ws.columns:
+            length = max((len(str(c.value or "")) for c in col_cells), default=10)
+            ws.column_dimensions[col_cells[0].column_letter].width = min(40, length + 2)
+
+    users_data = await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(None)
+    for u in users_data:
+        b = u.get("leave_balances") or {}
+        u["balance_annual"] = b.get("annual", 0)
+    await _write_sheet("الموظفون", users_data, ["id", "full_name", "employee_number", "email", "role", "work_type", "department_id", "section_id", "direct_manager_id", "balance_annual", "balance_last_credit", "is_active", "created_at"])
+
+    leaves_data = await db.leave_requests.find({}, {"_id": 0}).to_list(None)
+    users_by_id = {u["id"]: u for u in users_data}
+    for l in leaves_data:
+        l["employee_name"] = users_by_id.get(l.get("employee_id"), {}).get("full_name", "")
+    await _write_sheet("الإجازات", leaves_data, ["id", "employee_name", "leave_type", "start_date", "end_date", "days_count", "reason", "status", "approved_by", "attachment_url", "created_at", "updated_at"])
+
+    attendance_data = await db.attendance.find({}, {"_id": 0}).to_list(None)
+    for a in attendance_data:
+        a["employee_name"] = users_by_id.get(a.get("employee_id"), {}).get("full_name", "")
+    await _write_sheet("الحضور", attendance_data, ["id", "employee_name", "date", "check_out", "check_out_source", "check_out_notes", "verified_by_fingerprint", "created_at"])
+
+    depts_data = await db.departments.find({}, {"_id": 0}).to_list(None)
+    await _write_sheet("الأقسام", depts_data, ["id", "name_ar", "manager_id", "created_at"])
+
+    sections_data = await db.sections.find({}, {"_id": 0}).to_list(None)
+    await _write_sheet("الشعب", sections_data, ["id", "name_ar", "department_id", "manager_id", "created_at"])
+
+    audit_data = await db.audit_logs.find({}, {"_id": 0}).sort("timestamp", -1).limit(2000).to_list(2000)
+    for a in audit_data:
+        a["user_name"] = users_by_id.get(a.get("user_id"), {}).get("full_name", "")
+    await _write_sheet("سجل التدقيق", audit_data, ["id", "user_name", "action", "details", "ip_address", "timestamp"])
+
+    out = io.BytesIO()
+    wb.save(out)
+    out.seek(0)
+    await log_audit(db, user.id, "تصدير_كل_البيانات", f"إجمالي: {len(users_data)+len(leaves_data)+len(attendance_data)} سجل", request)
+    return StreamingResponse(out, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=system_backup_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"})
+
+
+# ============================================================
+# BACKUP / RESTORE (Admin only)
+# ============================================================
+
+BACKUP_COLLECTIONS = ["users", "leave_requests", "attendance", "departments", "sections", "audit_logs", "notifications", "settings", "otps"]
+
+@router.get("/backup")
+async def download_backup(request: Request):
+    """Full JSON backup of the database. Admin only.
+    The browser will let the user choose the save location via the download dialog.
+    """
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    import json
+    dump = {"version": "1.0", "generated_at": datetime.now().isoformat(), "collections": {}}
+    for coll in BACKUP_COLLECTIONS:
+        docs = await db[coll].find({}, {"_id": 0}).to_list(None)
+        dump["collections"][coll] = docs
+    payload = json.dumps(dump, ensure_ascii=False, default=str, indent=2).encode("utf-8")
+    await log_audit(db, user.id, "نسخة_احتياطية", f"عدد المجموعات: {len(BACKUP_COLLECTIONS)}", request)
+    return StreamingResponse(
+        io.BytesIO(payload),
+        media_type="application/json",
+        headers={"Content-Disposition": f"attachment; filename=gcaan_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"}
+    )
+
+
+@router.post("/restore")
+async def upload_restore(request: Request):
+    """Restore from a JSON backup previously downloaded by download_backup.
+    Body: multipart/form-data with 'file' field (backup .json). Admin only.
+    Behavior: For each collection in the backup, DROPS the current collection and inserts backup docs.
+    """
+    import json
+    from fastapi import UploadFile
+
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+
+    form = await request.form()
+    up: UploadFile = form.get("file")
+    if not up:
+        raise HTTPException(status_code=400, detail="لم يتم إرفاق ملف")
+    raw = await up.read()
+    try:
+        dump = json.loads(raw.decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=400, detail="ملف النسخة الاحتياطية غير صالح (JSON)")
+    if "collections" not in dump:
+        raise HTTPException(status_code=400, detail="بنية النسخة الاحتياطية غير صحيحة")
+
+    restored = {}
+    for coll, docs in dump["collections"].items():
+        if coll not in BACKUP_COLLECTIONS:
+            continue
+        await db[coll].delete_many({})
+        if docs:
+            await db[coll].insert_many(docs)
+        restored[coll] = len(docs)
+
+    await log_audit(db, user.id, "استرجاع_نسخة_احتياطية", f"مستعاد: {restored}", request)
+    return {"message": "تم الاسترجاع بنجاح", "restored": restored}

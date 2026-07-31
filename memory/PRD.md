@@ -20,6 +20,13 @@
 - Multi-level approval (≤7 = section only, 8-14 = section→dept, >14 = section→dept→senior)
 - Notification bell with pending count + polling
 
+### Iteration 12 (2026-07-31) - Reports expansion + Backup/Restore
+- ✅ **Monthly leaves-by-department report**: New `GET /reports/leaves/by-department?month=YYYY-MM` (JSON) + `/pdf`. Groups leaves by department, shows breakdown by type, employee list with total requests and total days each. Uses `_draw_header` (logo + company name).
+- ✅ **Early-departures report**: New `GET /reports/early-departures?start_date&end_date` (JSON) + `/pdf`. Lists all `مغادرة_مبكرة` records with employee, department, submission time, reason, status.
+- ✅ **Export ALL to Excel**: `GET /reports/export-all` — single .xlsx with 6 sheets (الموظفون، الإجازات، الحضور، الأقسام، الشعب، سجل التدقيق). Verified via curl (29KB workbook, correct rows).
+- ✅ **Backup / Restore**: `GET /reports/backup` returns a JSON dump of 9 collections; the browser lets the user pick the save location. `POST /reports/restore` accepts a backup JSON and replaces the current data. Verified via curl round-trip.
+- ✅ **Reports UI**: 6-tab layout (leaves, attendance monthly, by-department, early-departures, export-all, backup). Each tab has filters + export button. Backup tab has separate download + restore-with-file cards.
+
 ### Iteration 11 (2026-07-31) - Early departure + tiered approval notifications
 - ✅ **Attendance page → "طلب مغادرة مبكرة"**: Rewrote the page as an early-departure request form. Sidebar label updated. Submitting now creates a same-day leave request of the new type `مغادرة_مبكرة` (non-deducting, non-attachment). The `created_at` timestamp becomes the departure time and the auto-checkout still records at that moment. Employees see history table with status.
 - ✅ **New leave type `مغادرة_مبكرة`** injected into settings.leave_types (non-deducting, no attachment, is_default=True) via DB migration.
