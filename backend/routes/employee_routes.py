@@ -192,6 +192,83 @@ async def transfer_employee(
     return {"message": "تم نقل الموظف بنجاح"}
 
 
+class EmployeeUpdate(BaseModel):
+    full_name: Optional[str] = None
+    username: Optional[str] = None
+    email: Optional[str] = None
+    role: Optional[UserRole] = None
+    work_type: Optional[str] = None
+    department_id: Optional[str] = None
+    section_id: Optional[str] = None
+    direct_manager_id: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+@router.patch("/{employee_id}", response_model=UserResponse)
+async def update_employee(employee_id: str, data: EmployeeUpdate, request: Request):
+    db = request.state.db
+    admin = await get_current_user(request)
+    if admin.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية تعديل بيانات الموظفين")
+
+    employee = await db.users.find_one({"id": employee_id}, {"_id": 0})
+    if not employee:
+        raise HTTPException(status_code=404, detail="الموظف غير موجود")
+
+    update_fields = {}
+    # Simple string / enum fields
+    if data.full_name is not None and data.full_name.strip():
+        update_fields["full_name"] = data.full_name.strip()
+    if data.username is not None and data.username.strip():
+        new_username = data.username.strip()
+        if new_username != employee.get("username"):
+            dup = await db.users.find_one({"username": new_username, "id": {"$ne": employee_id}}, {"_id": 0})
+            if dup:
+                raise HTTPException(status_code=400, detail="اسم المستخدم مستخدم بالفعل")
+            update_fields["username"] = new_username
+    if data.email is not None:
+        # empty string clears the email
+        update_fields["email"] = data.email.strip() or None
+    if data.role is not None:
+        update_fields["role"] = data.role.value if hasattr(data.role, "value") else data.role
+    if data.work_type is not None:
+        update_fields["work_type"] = data.work_type
+    if data.department_id is not None:
+        update_fields["department_id"] = data.department_id or None
+    if data.section_id is not None:
+        update_fields["section_id"] = data.section_id or None
+    if data.direct_manager_id is not None:
+        update_fields["direct_manager_id"] = data.direct_manager_id or None
+    if data.is_active is not None:
+        update_fields["is_active"] = bool(data.is_active)
+
+    if not update_fields:
+        raise HTTPException(status_code=400, detail="لا يوجد تحديث")
+
+    await db.users.update_one({"id": employee_id}, {"$set": update_fields})
+    await log_audit(db, admin.id, "تعديل_موظف", f"تعديل بيانات الموظف {employee['full_name']}: {list(update_fields.keys())}", request)
+
+    updated = await db.users.find_one({"id": employee_id}, {"_id": 0})
+    return UserResponse(**updated)
+
+
+@router.delete("/{employee_id}")
+async def delete_employee(employee_id: str, request: Request):
+    db = request.state.db
+    admin = await get_current_user(request)
+    if admin.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية حذف الموظفين")
+    if employee_id == admin.id:
+        raise HTTPException(status_code=400, detail="لا يمكنك حذف حسابك")
+    employee = await db.users.find_one({"id": employee_id}, {"_id": 0})
+    if not employee:
+        raise HTTPException(status_code=404, detail="الموظف غير موجود")
+    await db.users.delete_one({"id": employee_id})
+    await log_audit(db, admin.id, "حذف_موظف", f"حذف الموظف {employee['full_name']}", request)
+    return {"message": "تم حذف الموظف بنجاح"}
+
+
+
 class BalanceUpdate(BaseModel):
     annual: Optional[int] = None
     sick: Optional[int] = None

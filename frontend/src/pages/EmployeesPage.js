@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { toast } from 'sonner';
-import { Users, UserPlus, Upload, Download } from 'lucide-react';
+import { Users, UserPlus, Upload, Download, Pencil, Trash2, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,6 +19,9 @@ const EmployeesPage = () => {
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [csvFile, setCsvFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState(null);
+  const [resetPasswordFor, setResetPasswordFor] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
 
   const [newEmployee, setNewEmployee] = useState({
     full_name: '', username: '', email: '', password: '',
@@ -105,6 +108,77 @@ const EmployeesPage = () => {
     link.click();
     URL.revokeObjectURL(url);
   };
+
+  const openEdit = (emp) => {
+    setEditingEmployee({
+      id: emp.id,
+      full_name: emp.full_name || '',
+      username: emp.username || '',
+      email: emp.email || '',
+      role: emp.role || 'موظف',
+      work_type: emp.work_type || 'صباحي',
+      department_id: emp.department_id || '',
+      section_id: emp.section_id || '',
+      direct_manager_id: emp.direct_manager_id || '',
+      is_active: emp.is_active !== false,
+    });
+  };
+
+  const handleUpdateEmployee = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const { id, ...rest } = editingEmployee;
+      const payload = { ...rest };
+      // Clean empty selects — keep email as empty string to allow clearing
+      if (!payload.department_id) payload.department_id = '';
+      if (!payload.section_id) payload.section_id = '';
+      if (!payload.direct_manager_id) payload.direct_manager_id = '';
+      await api.patch(`/employees/${id}`, payload);
+      toast.success('تم تحديث بيانات الموظف');
+      setEditingEmployee(null);
+      fetchAll();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'فشل التحديث');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (emp) => {
+    if (!window.confirm(`هل تريد فعلاً حذف الموظف "${emp.full_name}"؟ لا يمكن التراجع.`)) return;
+    try {
+      await api.delete(`/employees/${emp.id}`);
+      toast.success('تم حذف الموظف');
+      fetchAll();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'فشل الحذف');
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (!newPassword || newPassword.length < 6) {
+      toast.error('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.post(`/employees/${resetPasswordFor.id}/reset-password`, { new_password: newPassword });
+      toast.success('تم تعيين كلمة المرور');
+      setResetPasswordFor(null);
+      setNewPassword('');
+      fetchAll();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'فشل تعيين كلمة المرور');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const editingFilteredSections = editingEmployee?.department_id
+    ? sections.filter(s => s.department_id === editingEmployee.department_id)
+    : sections.filter(s => !s.department_id);
 
   const filteredSections = newEmployee.department_id
     ? sections.filter(s => s.department_id === newEmployee.department_id)
@@ -288,6 +362,7 @@ const EmployeesPage = () => {
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">نوع العمل</th>
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">رصيد الإجازة</th>
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">الحالة</th>
+                  <th className="text-right py-3 px-4 font-semibold text-slate-700">إجراءات</th>
                 </tr>
               </thead>
               <tbody>
@@ -308,6 +383,19 @@ const EmployeesPage = () => {
                         {employee.is_active ? 'نشط' : 'غير نشط'}
                       </span>
                     </td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-2">
+                        <Button size="sm" variant="outline" className="h-8 px-2 border-primary/40 text-primary hover:bg-primary/10" onClick={() => openEdit(employee)} data-testid={`edit-employee-${employee.id}`} title="تعديل">
+                          <Pencil size={14} />
+                        </Button>
+                        <Button size="sm" variant="outline" className="h-8 px-2 border-amber-400 text-amber-700 hover:bg-amber-50" onClick={() => { setResetPasswordFor(employee); setNewPassword(''); }} data-testid={`reset-password-${employee.id}`} title="إعادة تعيين كلمة المرور">
+                          <KeyRound size={14} />
+                        </Button>
+                        <Button size="sm" variant="outline" className="h-8 px-2 border-red-400 text-red-700 hover:bg-red-50" onClick={() => handleDelete(employee)} data-testid={`delete-employee-${employee.id}`} title="حذف">
+                          <Trash2 size={14} />
+                        </Button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -315,6 +403,131 @@ const EmployeesPage = () => {
           </div>
         )}
       </div>
+
+      {/* Edit Employee Dialog */}
+      <Dialog open={!!editingEmployee} onOpenChange={(open) => { if (!open) setEditingEmployee(null); }}>
+        <DialogContent className="glass-card-dense max-w-2xl max-h-[90vh] overflow-y-auto" data-testid="edit-employee-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-2xl">تعديل بيانات الموظف</DialogTitle>
+            <DialogDescription>
+              الرقم الوظيفي غير قابل للتعديل. اترك البريد فارغاً لإزالته.
+            </DialogDescription>
+          </DialogHeader>
+          {editingEmployee && (
+            <form onSubmit={handleUpdateEmployee} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <Label className="font-semibold mb-2 block">الاسم الكامل *</Label>
+                  <Input value={editingEmployee.full_name} onChange={(e) => setEditingEmployee({ ...editingEmployee, full_name: e.target.value })} required data-testid="edit-employee-name-input" />
+                </div>
+                <div>
+                  <Label className="font-semibold mb-2 block">اسم المستخدم *</Label>
+                  <Input value={editingEmployee.username} onChange={(e) => setEditingEmployee({ ...editingEmployee, username: e.target.value })} required data-testid="edit-employee-username-input" autoComplete="off" />
+                </div>
+                <div>
+                  <Label className="font-semibold mb-2 block">البريد الإلكتروني (اختياري)</Label>
+                  <Input type="email" value={editingEmployee.email} onChange={(e) => setEditingEmployee({ ...editingEmployee, email: e.target.value })} data-testid="edit-employee-email-input" placeholder="user@airport.gov" />
+                </div>
+                <div>
+                  <Label className="font-semibold mb-2 block">الدور *</Label>
+                  <Select value={editingEmployee.role} onValueChange={(v) => setEditingEmployee({ ...editingEmployee, role: v })}>
+                    <SelectTrigger data-testid="edit-employee-role-select"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="موظف">موظف</SelectItem>
+                      <SelectItem value="رئيس_شعبة">رئيس شعبة</SelectItem>
+                      <SelectItem value="رئيس_قسم">رئيس قسم</SelectItem>
+                      <SelectItem value="إدارة_عليا">إدارة عليا</SelectItem>
+                      <SelectItem value="مدير_نظام">مدير نظام</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="font-semibold mb-2 block">نوع العمل *</Label>
+                  <Select value={editingEmployee.work_type} onValueChange={(v) => setEditingEmployee({ ...editingEmployee, work_type: v })}>
+                    <SelectTrigger data-testid="edit-employee-worktype-select"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="صباحي">صباحي</SelectItem>
+                      <SelectItem value="خفر">خفر</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="font-semibold mb-2 block">الحالة</Label>
+                  <Select value={editingEmployee.is_active ? 'active' : 'inactive'} onValueChange={(v) => setEditingEmployee({ ...editingEmployee, is_active: v === 'active' })}>
+                    <SelectTrigger data-testid="edit-employee-active-select"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="active">نشط</SelectItem>
+                      <SelectItem value="inactive">غير نشط</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="font-semibold mb-2 block">القسم</Label>
+                  <Select value={editingEmployee.department_id || 'none'} onValueChange={(v) => setEditingEmployee({ ...editingEmployee, department_id: v === 'none' ? '' : v, section_id: '' })}>
+                    <SelectTrigger data-testid="edit-employee-department-select"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">بدون قسم</SelectItem>
+                      {departments.map(d => <SelectItem key={d.id} value={d.id}>{d.name_ar}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="font-semibold mb-2 block">الشعبة</Label>
+                  <Select value={editingEmployee.section_id || 'none'} onValueChange={(v) => setEditingEmployee({ ...editingEmployee, section_id: v === 'none' ? '' : v })}>
+                    <SelectTrigger data-testid="edit-employee-section-select"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">بدون شعبة</SelectItem>
+                      {editingFilteredSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name_ar}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <Label className="font-semibold mb-2 block">المسؤول المباشر</Label>
+                <Select value={editingEmployee.direct_manager_id || 'none'} onValueChange={(v) => setEditingEmployee({ ...editingEmployee, direct_manager_id: v === 'none' ? '' : v })}>
+                  <SelectTrigger data-testid="edit-employee-manager-select"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">بدون مسؤول مباشر</SelectItem>
+                    {employees.filter(e => e.role !== 'موظف' && e.id !== editingEmployee.id).map(e => (
+                      <SelectItem key={e.id} value={e.id}>{e.full_name} ({e.role})</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex gap-3 justify-end pt-4">
+                <Button type="button" variant="outline" onClick={() => setEditingEmployee(null)}>إلغاء</Button>
+                <Button type="submit" disabled={submitting} className="bg-primary hover:bg-primary-hover" data-testid="submit-edit-employee">
+                  {submitting ? 'جاري الحفظ...' : 'حفظ التعديلات'}
+                </Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Reset Password Dialog */}
+      <Dialog open={!!resetPasswordFor} onOpenChange={(open) => { if (!open) { setResetPasswordFor(null); setNewPassword(''); } }}>
+        <DialogContent className="glass-card-dense max-w-md" data-testid="reset-password-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-2xl">إعادة تعيين كلمة المرور</DialogTitle>
+            <DialogDescription>
+              {resetPasswordFor && `للموظف: ${resetPasswordFor.full_name} (${resetPasswordFor.username})`}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleResetPassword} className="space-y-4">
+            <div>
+              <Label className="font-semibold mb-2 block">كلمة المرور الجديدة *</Label>
+              <Input type="text" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={6} placeholder="6 أحرف على الأقل" data-testid="reset-password-input" autoComplete="new-password" />
+            </div>
+            <div className="flex gap-3 justify-end">
+              <Button type="button" variant="outline" onClick={() => { setResetPasswordFor(null); setNewPassword(''); }}>إلغاء</Button>
+              <Button type="submit" disabled={submitting} className="bg-primary hover:bg-primary-hover" data-testid="submit-reset-password">
+                {submitting ? 'جاري الحفظ...' : 'تعيين'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

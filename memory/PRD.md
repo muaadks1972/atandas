@@ -109,6 +109,14 @@
 - ✅ **Bug fix**: fixed a corrupted `employee_routes.py` where `update_balance` had been split by an accidental insertion — restored full function + separated `PasswordReset` endpoint below it.
 - ✅ **Verified via curl**: admin login (`admin/Admin@123`) ✅, employee create without email (auto-number 0033, username `mohammed_test`) ✅, duplicate-username 400 ✅, new-employee login ✅.
 
+### Iteration 15 (2026-07-31) - Employee edit/delete/reset-password
+- ✅ **Backend endpoints added**:
+  - `PATCH /api/employees/{id}` — admin-only partial update (full_name, username, email, role, work_type, department_id, section_id, direct_manager_id, is_active). Enforces unique username. Empty email clears field.
+  - `DELETE /api/employees/{id}` — admin-only hard delete; blocks self-delete.
+  - Existing `POST /api/employees/{id}/reset-password` is now wired to the UI.
+- ✅ **EmployeesPage UI**: New "إجراءات" column with three per-row buttons (تعديل / إعادة تعيين كلمة المرور / حذف). Full edit dialog covers all fields; state toggle نشط/غير نشط included. Reset-password dialog validates 6+ chars. Delete uses window.confirm for safety.
+- ✅ **Verified via curl**: rename + role change + deactivate ✅, duplicate-username block ✅, reset-password ✅, delete + 404 on stale id ✅. All actions audited to `audit_logs`.
+
 ## Test Credentials
 - Admin: `admin` / `Admin@123` (see `/app/memory/test_credentials.md`)
 
