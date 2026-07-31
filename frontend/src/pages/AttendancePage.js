@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { toast } from 'sonner';
-import { Clock, LogOut, Calendar, CheckCircle, Info, Send, FileText } from 'lucide-react';
+import { Clock, LogOut, Calendar, CheckCircle, Info, Send, FileText, Hourglass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 
 const EARLY_DEPARTURE_TYPE = 'مغادرة_مبكرة';
 
@@ -12,7 +13,9 @@ const AttendancePage = () => {
   const [loading, setLoading] = useState(true);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [reason, setReason] = useState('');
+  const [hours, setHours] = useState('1');
   const [submitting, setSubmitting] = useState(false);
+  const [summary, setSummary] = useState(null);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -23,10 +26,13 @@ const AttendancePage = () => {
 
   const fetchData = async () => {
     try {
-      const res = await api.get('/leave-requests');
-      // Filter to early departure requests where the current user is employee
-      const filtered = (res.data || []).filter(r => r.leave_type === EARLY_DEPARTURE_TYPE);
+      const [reqRes, sumRes] = await Promise.all([
+        api.get('/leave-requests'),
+        api.get('/leave-requests/early-departure-summary').catch(() => ({ data: null })),
+      ]);
+      const filtered = (reqRes.data || []).filter(r => r.leave_type === EARLY_DEPARTURE_TYPE);
       setHistory(filtered);
+      setSummary(sumRes.data);
     } catch (error) {
       toast.error('فشل تحميل البيانات');
     } finally {
@@ -35,6 +41,11 @@ const AttendancePage = () => {
   };
 
   const submitEarlyDeparture = async () => {
+    const hoursNum = parseFloat(hours);
+    if (!hoursNum || hoursNum <= 0 || hoursNum > 8) {
+      toast.error('عدد الساعات يجب أن يكون بين 0.5 و 8');
+      return;
+    }
     setSubmitting(true);
     try {
       const today = new Date().toISOString().slice(0, 10);
@@ -42,12 +53,14 @@ const AttendancePage = () => {
         leave_type: EARLY_DEPARTURE_TYPE,
         start_date: today,
         end_date: today,
-        days_count: 1,
+        days_count: 0,
+        hours: hoursNum,
       };
       if (reason.trim()) payload.reason = reason.trim();
       await api.post('/leave-requests', payload);
       toast.success('تم إرسال طلب المغادرة المبكرة إلى المدير');
       setReason('');
+      setHours('1');
       fetchData();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'فشل إرسال الطلب');
@@ -94,13 +107,44 @@ const AttendancePage = () => {
       <div className="glass-card p-6 bg-blue-50/50 dark:bg-blue-900/20 border border-blue-200/50 dark:border-blue-800/50 flex items-start gap-3">
         <Info className="text-blue-600 dark:text-blue-300 flex-shrink-0 mt-0.5" size={20} />
         <div>
-          <p className="font-semibold text-blue-900 dark:text-blue-200 text-sm mb-1">كيف يعمل هذا الطلب؟</p>
+          <p className="font-semibold text-blue-900 dark:text-blue-200 text-sm mb-1">كيف تُحسب المغادرة المبكرة؟</p>
           <p className="text-blue-800 dark:text-blue-300 text-sm">
-            بمجرد الضغط على "تقديم الطلب"، يُرسَل الطلب إلى مديرك المباشر ويعتبر وقت التقديم هو وقت مغادرتك الفعلية.
-            لن يُخصم هذا الطلب من رصيدك السنوي، وستصلك إشعارات تلقائية عند موافقة أي مدير على الطلب.
+            لا يُخصم يوم كامل لكل طلب. بدلاً من ذلك، تُجمع ساعات المغادرة خلال الشهر، وعن كل 7 ساعات مُعتمدة يُخصم يوم واحد من رصيدك السنوي.
           </p>
         </div>
       </div>
+
+      {summary && (
+        <div className="glass-card p-6 border border-primary/30" data-testid="early-departure-summary">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center bg-primary/10 text-primary">
+              <Hourglass size={22} />
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 dark:text-slate-100">ملخّص هذا الشهر ({summary.month})</h3>
+              <p className="text-sm text-slate-600 dark:text-slate-400">القاعدة: كل {summary.hours_per_leave_day} ساعات = يوم واحد من الرصيد</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 p-4 text-center">
+              <p className="text-xs text-emerald-700 dark:text-emerald-300 mb-1">ساعات معتمدة</p>
+              <p className="text-2xl font-bold text-emerald-800 dark:text-emerald-200" data-testid="summary-approved-hours">{summary.approved_hours}</p>
+            </div>
+            <div className="rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-4 text-center">
+              <p className="text-xs text-amber-700 dark:text-amber-300 mb-1">ساعات قيد الموافقة</p>
+              <p className="text-2xl font-bold text-amber-800 dark:text-amber-200" data-testid="summary-pending-hours">{summary.pending_hours}</p>
+            </div>
+            <div className="rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-4 text-center">
+              <p className="text-xs text-red-700 dark:text-red-300 mb-1">أيام مخصومة</p>
+              <p className="text-2xl font-bold text-red-800 dark:text-red-200" data-testid="summary-deducted-days">{summary.deducted_days}</p>
+            </div>
+            <div className="rounded-2xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 p-4 text-center">
+              <p className="text-xs text-blue-700 dark:text-blue-300 mb-1">ساعات حتى الخصم القادم</p>
+              <p className="text-2xl font-bold text-blue-800 dark:text-blue-200" data-testid="summary-hours-until-next">{summary.hours_until_next_day}</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="glass-card p-6 border-2 border-primary/30">
         <div className="flex items-center gap-3 mb-4">
@@ -112,11 +156,30 @@ const AttendancePage = () => {
             <p className="text-sm text-slate-600 dark:text-slate-400">يُرسل الطلب مباشرة للمدير المباشر</p>
           </div>
         </div>
-        <div className="mb-4">
-          <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-2 text-sm">
-            السبب <span className="text-xs text-slate-500">(اختياري)</span>
-          </label>
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="مثال: مراجعة طبية، ظرف عائلي..." className="input-glass" data-testid="early-departure-reason" />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+          <div>
+            <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-2 text-sm">
+              عدد ساعات المغادرة *
+            </label>
+            <Input
+              type="number"
+              min="0.5"
+              max="8"
+              step="0.5"
+              value={hours}
+              onChange={(e) => setHours(e.target.value)}
+              className="input-glass"
+              data-testid="early-departure-hours"
+              placeholder="مثال: 2"
+            />
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">بين 0.5 و 8 ساعات</p>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-2 text-sm">
+              السبب <span className="text-xs text-slate-500">(اختياري)</span>
+            </label>
+            <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="مثال: مراجعة طبية، ظرف عائلي..." className="input-glass" data-testid="early-departure-reason" rows={2} />
+          </div>
         </div>
         <Button onClick={submitEarlyDeparture} disabled={submitting} className="w-full bg-primary hover:bg-primary/90 text-white" data-testid="submit-early-departure">
           <Send className="ms-2" size={18} /> {submitting ? 'جاري الإرسال...' : 'تقديم الطلب الآن'}
@@ -136,6 +199,7 @@ const AttendancePage = () => {
                 <tr className="border-b border-slate-200 dark:border-slate-700">
                   <th className="text-right py-3 px-3 font-semibold text-slate-700 dark:text-slate-200">التاريخ</th>
                   <th className="text-right py-3 px-3 font-semibold text-slate-700 dark:text-slate-200">وقت التقديم / المغادرة</th>
+                  <th className="text-right py-3 px-3 font-semibold text-slate-700 dark:text-slate-200">الساعات</th>
                   <th className="text-right py-3 px-3 font-semibold text-slate-700 dark:text-slate-200">السبب</th>
                   <th className="text-right py-3 px-3 font-semibold text-slate-700 dark:text-slate-200">الحالة</th>
                 </tr>
@@ -145,6 +209,7 @@ const AttendancePage = () => {
                   <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-white/40 dark:hover:bg-slate-800/40" data-testid={`departure-row-${r.id}`}>
                     <td className="py-2 px-3 text-slate-800 dark:text-slate-200">{r.start_date}</td>
                     <td className="py-2 px-3 font-mono text-slate-700 dark:text-slate-300">{formatTime(r.created_at)}</td>
+                    <td className="py-2 px-3 font-mono font-semibold text-primary">{r.hours ?? '—'}</td>
                     <td className="py-2 px-3 text-slate-600 dark:text-slate-400">{r.reason || '—'}</td>
                     <td className="py-2 px-3"><span className={`px-2 py-1 rounded-full text-xs font-semibold ${statusStyle(r.status)}`}>{statusLabel(r.status)}</span></td>
                   </tr>

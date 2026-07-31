@@ -130,6 +130,7 @@ class LeaveRequest(BaseModel):
     start_date: str
     end_date: str
     days_count: int
+    hours: Optional[float] = None
     reason: Optional[str] = None
     attachment_url: Optional[str] = None
     order_number: Optional[str] = None
@@ -145,6 +146,7 @@ class LeaveRequestCreate(BaseModel):
     start_date: str
     end_date: str
     days_count: int
+    hours: Optional[float] = None
     reason: Optional[str] = None
     order_number: Optional[str] = None
     destination: Optional[str] = None
@@ -159,6 +161,7 @@ class LeaveRequestResponse(BaseModel):
     start_date: str
     end_date: str
     days_count: int
+    hours: Optional[float] = None
     reason: Optional[str] = None
     attachment_url: Optional[str] = None
     order_number: Optional[str] = None

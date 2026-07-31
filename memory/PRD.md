@@ -117,6 +117,16 @@
 - ✅ **EmployeesPage UI**: New "إجراءات" column with three per-row buttons (تعديل / إعادة تعيين كلمة المرور / حذف). Full edit dialog covers all fields; state toggle نشط/غير نشط included. Reset-password dialog validates 6+ chars. Delete uses window.confirm for safety.
 - ✅ **Verified via curl**: rename + role change + deactivate ✅, duplicate-username block ✅, reset-password ✅, delete + 404 on stale id ✅. All actions audited to `audit_logs`.
 
+### Iteration 16 (2026-07-31) - Early departure: hours-based accumulation
+- ✅ **New rule**: Early-departure requests no longer deduct a full day each. Instead the system now tracks approved early-departure **hours per employee per month** and, for every full 7 hours accumulated, deducts one day from the annual balance.
+- ✅ **Data model**: Added `hours: Optional[float]` to `LeaveRequest / LeaveRequestCreate / LeaveRequestResponse`. Early-departure requests must provide `hours` in (0, 8]; other leave types ignore this field.
+- ✅ **Backend logic** (`leave_routes.py`):
+  - `_apply_early_departure_deduction(db, employee_id, ym)` — helper that sums approved hours for the month, computes `floor(total/7)` target days, compares with per-month deducted-days state stored in `db.early_departure_state`, and applies the difference (deducting or refunding).
+  - Called after final approval, rejection, and cancellation of early-departure requests. Fully idempotent.
+  - `GET /api/leave-requests/early-departure-summary?month=YYYY-MM` — returns approved_hours, pending_hours, deducted_days, remainder_hours, hours_until_next_day.
+- ✅ **UI** (`AttendancePage.js`): New required hours input (0.5–8), refreshed info banner explaining the 7-hour rule, and a 4-card monthly summary (معتمدة / قيد الموافقة / أيام مخصومة / ساعات حتى الخصم القادم). History table now shows hours column.
+- ✅ **Verified via curl**: 3h approve → balance stays 30 → 4h approve (total 7h) → balance 29 → 8h approve (total 15h) → balance 28 → cancel 8h → balance refunded to 29. Rejection path & idempotency both green.
+
 ## Test Credentials
 - Admin: `admin` / `Admin@123` (see `/app/memory/test_credentials.md`)
 

@@ -16,6 +16,107 @@ router = APIRouter(prefix="/leave-requests", tags=["leave-requests"])
 UPLOAD_DIR = Path("/app/uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 
+EARLY_DEPARTURE_TYPE = "مغادرة_مبكرة"
+HOURS_PER_LEAVE_DAY = 7
+
+
+async def _apply_early_departure_deduction(db, employee_id: str, ym: str):
+    """Recompute early-departure day deductions for one employee for a given YYYY-MM.
+    Sums approved early-departure hours in the month, deducts floor(total_hours / 7)
+    days from annual balance (compared to what was already deducted for this month).
+    Idempotent; safe to call after every approval or rejection touching the month.
+    Returns dict with total_hours, target_days, previously_deducted.
+    """
+    state_key = f"{employee_id}:{ym}"
+    state_doc = await db.early_departure_state.find_one({"key": state_key}, {"_id": 0}) or {}
+    previously_deducted = int(state_doc.get("deducted_days", 0))
+
+    # Sum approved hours for this employee in this month
+    cursor = db.leave_requests.find(
+        {
+            "employee_id": employee_id,
+            "leave_type": EARLY_DEPARTURE_TYPE,
+            "status": LeaveStatus.APPROVED_FINAL.value,
+            "start_date": {"$regex": f"^{ym}"},
+        },
+        {"_id": 0, "hours": 1},
+    )
+    total_hours = 0.0
+    async for r in cursor:
+        try:
+            total_hours += float(r.get("hours") or 0)
+        except (TypeError, ValueError):
+            continue
+
+    target_days = int(total_hours // HOURS_PER_LEAVE_DAY)
+    diff = target_days - previously_deducted
+
+    if diff > 0:
+        await ensure_monthly_credit(db, employee_id)
+        fresh = await db.users.find_one({"id": employee_id}, {"_id": 0})
+        current = (fresh.get("leave_balances") or {}).get("annual", 0) if fresh else 0
+        new_balance = max(0, current - diff)
+        await db.users.update_one({"id": employee_id}, {"$set": {"leave_balances.annual": new_balance}})
+    elif diff < 0:
+        # refund because approved hours dropped (rejection/cancel)
+        refund = -diff
+        fresh = await db.users.find_one({"id": employee_id}, {"_id": 0})
+        current = (fresh.get("leave_balances") or {}).get("annual", 0) if fresh else 0
+        await db.users.update_one({"id": employee_id}, {"$set": {"leave_balances.annual": current + refund}})
+
+    await db.early_departure_state.update_one(
+        {"key": state_key},
+        {"$set": {"key": state_key, "employee_id": employee_id, "ym": ym, "deducted_days": target_days, "last_total_hours": total_hours}},
+        upsert=True,
+    )
+
+    return {"total_hours": total_hours, "target_days": target_days, "previously_deducted": previously_deducted}
+
+
+@router.get("/early-departure-summary")
+async def early_departure_summary(request: Request, month: Optional[str] = None):
+    """Return current user's early-departure summary for a month.
+    month = 'YYYY-MM' (defaults to current month)."""
+    db = request.state.db
+    user = await get_current_user(request)
+    ym = month or datetime.now(timezone.utc).strftime("%Y-%m")
+
+    cursor = db.leave_requests.find(
+        {
+            "employee_id": user.id,
+            "leave_type": EARLY_DEPARTURE_TYPE,
+            "start_date": {"$regex": f"^{ym}"},
+        },
+        {"_id": 0, "hours": 1, "status": 1, "start_date": 1},
+    )
+    approved_hours = 0.0
+    pending_hours = 0.0
+    approved_count = 0
+    pending_count = 0
+    async for r in cursor:
+        h = float(r.get("hours") or 0)
+        if r.get("status") == LeaveStatus.APPROVED_FINAL.value:
+            approved_hours += h
+            approved_count += 1
+        elif r.get("status") in (LeaveStatus.PENDING.value, LeaveStatus.APPROVED_MANAGER.value, LeaveStatus.APPROVED_DEPARTMENT.value):
+            pending_hours += h
+            pending_count += 1
+
+    deducted_days = int(approved_hours // HOURS_PER_LEAVE_DAY)
+    remainder_hours = round(approved_hours - deducted_days * HOURS_PER_LEAVE_DAY, 2)
+    hours_until_next_day = round(HOURS_PER_LEAVE_DAY - remainder_hours, 2)
+    return {
+        "month": ym,
+        "hours_per_leave_day": HOURS_PER_LEAVE_DAY,
+        "approved_hours": round(approved_hours, 2),
+        "pending_hours": round(pending_hours, 2),
+        "approved_count": approved_count,
+        "pending_count": pending_count,
+        "deducted_days": deducted_days,
+        "remainder_hours": remainder_hours,
+        "hours_until_next_day": hours_until_next_day,
+    }
+
 @router.post("", response_model=LeaveRequestResponse)
 async def create_leave_request(
     request: Request,
@@ -29,6 +130,15 @@ async def create_leave_request(
     # All leave requests go directly to PENDING. Attachment is optional for every type.
     initial_status = LeaveStatus.PENDING.value
 
+    # Early departure requests use hours instead of a full day
+    hours_value = None
+    if leave_data.leave_type == "مغادرة_مبكرة":
+        if leave_data.hours is None or leave_data.hours <= 0:
+            raise HTTPException(status_code=400, detail="يجب تحديد عدد ساعات المغادرة المبكرة")
+        if leave_data.hours > 8:
+            raise HTTPException(status_code=400, detail="عدد الساعات يجب أن لا يتجاوز 8")
+        hours_value = float(leave_data.hours)
+
     leave_request = {
         "id": leave_request_id,
         "employee_id": user.id,
@@ -36,6 +146,7 @@ async def create_leave_request(
         "start_date": leave_data.start_date,
         "end_date": leave_data.end_date,
         "days_count": leave_data.days_count,
+        "hours": hours_value,
         "reason": leave_data.reason,
         "order_number": leave_data.order_number,
         "destination": leave_data.destination,
@@ -71,6 +182,7 @@ async def create_leave_request(
         start_date=leave_request["start_date"],
         end_date=leave_request["end_date"],
         days_count=leave_request["days_count"],
+        hours=leave_request.get("hours"),
         reason=leave_request["reason"],
         order_number=leave_request.get("order_number"),
         destination=leave_request.get("destination"),
@@ -299,6 +411,14 @@ async def approve_or_reject_request(
             }
         }
     )
+
+    # Recompute early-departure hours -> days deduction when finalizing an early-departure request
+    if leave_req["leave_type"] == EARLY_DEPARTURE_TYPE and new_status in (
+        LeaveStatus.APPROVED_FINAL.value, LeaveStatus.REJECTED.value
+    ):
+        ym = (leave_req.get("start_date") or "")[:7]
+        if ym:
+            await _apply_early_departure_deduction(db, leave_req["employee_id"], ym)
     
     return {"message": "تم تحديث حالة الطلب بنجاح", "status": new_status}
 
@@ -394,6 +514,12 @@ async def cancel_leave(request_id: str, data: CancelRequest, request: Request):
         }}
     )
     await log_audit(db, user.id, "قطع_إجازة", f"قطع طلب {request_id}", request)
+
+    # Recompute early-departure deductions when cancelling an early-departure request
+    if leave_req["leave_type"] == EARLY_DEPARTURE_TYPE:
+        ym = (leave_req.get("start_date") or "")[:7]
+        if ym:
+            await _apply_early_departure_deduction(db, user.id, ym)
     
     # Notify manager
     if user.direct_manager_id:
