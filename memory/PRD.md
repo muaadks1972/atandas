@@ -20,6 +20,18 @@
 - Multi-level approval (≤7 = section only, 8-14 = section→dept, >14 = section→dept→senior)
 - Notification bell with pending count + polling
 
+### Iteration 10 (2026-07-31) - Optional reason, non-deducting types, balance system, print fix
+- ✅ **Print voucher fixed**: `handlePrint` now opens a new window with the voucher HTML + all page stylesheets injected, then triggers `window.print()`. Bypasses the Radix Dialog/portal issue that made prints blank.
+- ✅ **Reason field is now optional** at both backend (LeaveRequestCreate/LeaveRequest/LeaveRequestResponse.reason → Optional[str]) and frontend (label reads 'اختياري', no client-side required check, empty reason stripped before POST).
+- ✅ **Leave types carry `deducts_from_balance` flag**: LeaveTypeItem + DEFAULT_LEAVE_TYPES updated. Defaults: سنوية/مرضية/طارئة deduct; واجب_رسمي/بدون_راتب do NOT deduct. UI adds toggle in Settings + badge in list. Approval/on-behalf/cancel-refund logic reads the flag from settings.
+- ✅ **New balance system**:
+  - Admin enters `initial_annual_balance` on employee creation (form field data-testid=employee-initial-balance-input).
+  - `ensure_monthly_credit(db, user_id)` adds 3 days per elapsed 30-day window since `balance_last_credit`. Called from login + /me + approve + on_behalf.
+  - Approved leaves deduct from `leave_balances.annual` (single pool).
+  - Admin can PATCH `/api/employees/{id}/balance` to adjust manually.
+  - Employees table shows 'رصيد الإجازة' column.
+- ✅ Testing agent: 39/40 pytest pass (only pre-existing unrelated failure). 8 new tests covering balance mechanics, non-deducting types, optional reason all pass. Frontend 4/4 flows verified.
+
 ### Iteration 9 (2026-07-31) - Official Print Voucher redesigned
 - ✅ **PrintLeaveVoucher redesigned** as a formal Iraqi/GCAAN voucher: bilingual (AR/EN) header with company logo, watermarked background, blue+gold ribbon (رقم الوثيقة / التاريخ / حالة الطلب), title "إذن إجازة رسمي", employee + leave details tables, approval paragraph, 4-signature grid (موظف / رئيس شعبة / مدير قسم / إدارة عليا / ختم), verification band, developer credit footer, print-ready A4 CSS with `@page { size: A4 }` and clean `visibility: hidden` toggling.
 - ✅ **Print button added** to `LeaveRequestsPage` for approved leaves (previously only in MyLeavesPage).
