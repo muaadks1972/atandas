@@ -127,6 +127,12 @@
 - ✅ **UI** (`AttendancePage.js`): New required hours input (0.5–8), refreshed info banner explaining the 7-hour rule, and a 4-card monthly summary (معتمدة / قيد الموافقة / أيام مخصومة / ساعات حتى الخصم القادم). History table now shows hours column.
 - ✅ **Verified via curl**: 3h approve → balance stays 30 → 4h approve (total 7h) → balance 29 → 8h approve (total 15h) → balance 28 → cancel 8h → balance refunded to 29. Rejection path & idempotency both green.
 
+### Iteration 17 (2026-07-31) - Configurable threshold + monthly early-departure PDF
+- ✅ **Configurable "hours per leave day"** (default 7): New field `hours_per_leave_day` in app settings + `PUT /api/settings/general` endpoint (admin only, range 1–24). `_apply_early_departure_deduction()` and `/early-departure-summary` now read the value at runtime — no hard-coded constants. SettingsPage adds an "إعدادات المغادرة المبكرة" card with a numeric input + save button. Verified via curl: threshold=5 → a single 5-hour approved request deducts 1 day; restored to 7.
+- ✅ **Monthly early-departure report** (`GET /api/reports/early-departures/monthly?month=YYYY-MM`): Groups all early-departure requests in the month by employee; each row includes total requests, approved requests, approved hours, pending hours, and deducted days. Ordered by approved hours desc. Includes totals (employees, hours, deducted days).
+- ✅ **Monthly PDF** (`/monthly/pdf`): Arabic PDF using shared logo/header helper. Table with columns for employee, رقم، القسم، إجمالي الطلبات، معتمدة، ساعات معتمدة، أيام مخصومة. Verified via curl (200, valid PDF, ~2KB header).
+- ✅ **ReportsPage UI**: New tab "ملخص المغادرات الشهري" with month picker + 4 summary cards (rule / employees / total hours / total deducted days) + per-employee table + PDF export button.
+
 ## Test Credentials
 - Admin: `admin` / `Admin@123` (see `/app/memory/test_credentials.md`)
 

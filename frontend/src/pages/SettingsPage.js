@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSettings } from '../contexts/SettingsContext';
 import api from '../api/axios';
 import { toast } from 'sonner';
-import { Palette, Upload, Save, RotateCcw, Building2, Tags, Plus, Trash2, Paperclip, Lock } from 'lucide-react';
+import { Palette, Upload, Save, RotateCcw, Building2, Tags, Plus, Trash2, Paperclip, Lock, Hourglass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,8 +13,10 @@ const SettingsPage = () => {
   const [primaryColor, setPrimaryColor] = useState(settings.primary_color);
   const [secondaryColor, setSecondaryColor] = useState(settings.secondary_color);
   const [companyName, setCompanyName] = useState(settings.company_name);
+  const [hoursPerDay, setHoursPerDay] = useState(settings.hours_per_leave_day ?? 7);
   const [logoFile, setLogoFile] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [savingGeneral, setSavingGeneral] = useState(false);
 
   // Leave types
   const [newType, setNewType] = useState({ name: '', label: '', requires_attachment: false, deducts_from_balance: true });
@@ -24,6 +26,7 @@ const SettingsPage = () => {
     setPrimaryColor(settings.primary_color);
     setSecondaryColor(settings.secondary_color);
     setCompanyName(settings.company_name);
+    setHoursPerDay(settings.hours_per_leave_day ?? 7);
   }, [settings]);
 
   const saveColors = async () => {
@@ -59,6 +62,22 @@ const SettingsPage = () => {
       toast.success('تمت الاستعادة');
       await refetch();
     } catch (error) { toast.error('فشل'); }
+  };
+
+  const saveGeneral = async () => {
+    const h = parseFloat(hoursPerDay);
+    if (!h || h < 1 || h > 24) {
+      toast.error('عدد الساعات يجب أن يكون بين 1 و 24');
+      return;
+    }
+    setSavingGeneral(true);
+    try {
+      await api.put('/settings/general', { hours_per_leave_day: h });
+      toast.success('تم حفظ الإعدادات العامة');
+      await refetch();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'فشل الحفظ');
+    } finally { setSavingGeneral(false); }
   };
 
   const addLeaveType = async () => {
@@ -162,6 +181,40 @@ const SettingsPage = () => {
             <Button onClick={saveColors} disabled={saving} className="bg-primary hover:bg-primary-hover w-full" data-testid="save-settings-button">
               <Save className="ms-2" size={16} /> {saving ? 'جاري الحفظ...' : 'حفظ الإعدادات'}
             </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* General Settings */}
+      <div className="glass-card p-6" data-testid="general-settings-section">
+        <h2 className="text-xl font-bold text-slate-900 mb-4 font-heading flex items-center gap-2">
+          <Hourglass className="text-primary" size={22} /> إعدادات المغادرة المبكرة
+        </h2>
+        <p className="text-slate-600 text-sm mb-4">
+          يُحدد عدد الساعات التي تعادل يوم إجازة واحد. عند بلوغ مجموع ساعات المغادرة المعتمدة خلال الشهر هذا الحد، يُخصم يوم من الرصيد السنوي تلقائياً.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+          <div>
+            <Label className="font-semibold mb-2 block">عدد الساعات = يوم إجازة</Label>
+            <Input
+              type="number"
+              min="1"
+              max="24"
+              step="0.5"
+              value={hoursPerDay}
+              onChange={(e) => setHoursPerDay(e.target.value)}
+              className="font-mono"
+              data-testid="hours-per-leave-day-input"
+            />
+            <p className="text-xs text-slate-500 mt-1">القيمة الحالية: كل {settings.hours_per_leave_day ?? 7} ساعات = يوم واحد</p>
+          </div>
+          <div className="md:col-span-2 flex items-center gap-3">
+            <Button onClick={saveGeneral} disabled={savingGeneral} className="bg-primary hover:bg-primary-hover" data-testid="save-general-settings-button">
+              <Save className="ms-2" size={16} /> {savingGeneral ? 'جاري الحفظ...' : 'حفظ الإعدادات العامة'}
+            </Button>
+            <div className="bg-blue-50 rounded-xl p-3 text-xs text-blue-900 flex-1 border border-blue-200">
+              مثال: لو تم تعيين القيمة 7، فإن 14 ساعة معتمدة تُساوي يومين مخصومين.
+            </div>
           </div>
         </div>
       </div>

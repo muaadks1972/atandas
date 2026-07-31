@@ -17,6 +17,10 @@ class ColorSettings(BaseModel):
     secondary_color: Optional[str] = None
     company_name: Optional[str] = None
 
+
+class GeneralSettings(BaseModel):
+    hours_per_leave_day: Optional[float] = None
+
 class LeaveTypeItem(BaseModel):
     name: str
     label: Optional[str] = None
@@ -38,6 +42,7 @@ DEFAULT_SETTINGS = {
     "secondary_color": "#D4AF37",
     "company_name": "الشركة العامة لإدارة المطارات والملاحة الجوية",
     "leave_types": DEFAULT_LEAVE_TYPES,
+    "hours_per_leave_day": 7,
 }
 
 
@@ -47,6 +52,8 @@ async def _get_or_init_settings(db):
         return DEFAULT_SETTINGS
     if not settings.get("leave_types"):
         settings["leave_types"] = DEFAULT_LEAVE_TYPES
+    if settings.get("hours_per_leave_day") is None:
+        settings["hours_per_leave_day"] = 7
     return settings
 
 
@@ -112,6 +119,28 @@ async def reset_logo(request: Request):
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
     await db.settings.update_one({"id": "app_settings"}, {"$set": {"logo_url": "/logo.jpg"}}, upsert=True)
     return {"message": "تمت الاستعادة", "logo_url": "/logo.jpg"}
+
+
+@router.put("/general")
+async def update_general_settings(data: GeneralSettings, request: Request):
+    db = request.state.db
+    admin = await get_current_user(request)
+    if admin.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+
+    update = {}
+    if data.hours_per_leave_day is not None:
+        h = float(data.hours_per_leave_day)
+        if h < 1 or h > 24:
+            raise HTTPException(status_code=400, detail="عدد الساعات لكل يوم إجازة يجب أن يكون بين 1 و 24")
+        update["hours_per_leave_day"] = h
+
+    if not update:
+        raise HTTPException(status_code=400, detail="لا يوجد تحديث")
+
+    await db.settings.update_one({"id": "app_settings"}, {"$set": update}, upsert=True)
+    await log_audit(db, admin.id, "تحديث_إعدادات_عامة", f"تحديث: {list(update.keys())}", request)
+    return {"message": "تم التحديث بنجاح", **update}
 
 
 # --- Leave types management ---

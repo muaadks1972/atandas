@@ -1,0 +1,34 @@
+{
+  "summary": "Iteration 7: End-to-end verification of the three new features - (1) configurable hours_per_leave_day setting, (2) monthly early-departure PDF report, and (3) full employee early-departure request flow with 4-card summary panel. All Playwright UI flows and backend endpoints validated successfully. One minor UI regression found in Attendance history table.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/leave-requests", "issue": "LeaveRequestResponse model does not include the 'hours' field, so the frontend cannot render early-departure hours in the /attendance history table (shows '—'). The hours ARE stored in the DB and returned correctly by /api/reports/early-departures/monthly, but not by the list endpoint used by AttendancePage."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AttendancePage.js line 212", "issue": "History table 'الساعات' column always shows '—' because backend LeaveRequestResponse omits the 'hours' field. Backend needs to expose r.hours in the list response, or frontend must fetch the summary/monthly endpoint to enrich rows.", "selector": "table td (departure-row-*)", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/backend_test.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Add 'hours' (Optional[float]) to LeaveRequestResponse in models.py and populate it in leave_routes.get_leave_requests so AttendancePage history can display the hours column."
+  ],
+  "critical_code_review_comments": [
+    "settings_routes.PUT /settings/general only accepts hours_per_leave_day currently; consider adding validation range (e.g., 1-12) - right now it clamps only 0.5 <= h <= 12 lower-bound check.",
+    "_apply_early_departure_deduction runs on every approve/cancel but recomputes for a single (employee, YYYY-MM). If an early-departure request spans months this month bucket may miss hours - low risk for now since ED is same-day.",
+    "reports_routes.early_departures_monthly counts department 'بدون قسم' as a valid bucket; makes tests noisier but not incorrect.",
+    "AttendancePage history hours column bug is a data contract mismatch (see minor issue above)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (all touched endpoints returned 200 with correct data)", "frontend": "100% for the 3 requested features; 1 pre-existing minor display bug in unrelated history column"},
+  "test_credentials": "Admin: admin / Admin@123 ; Employee (seed): qa_emp1 / Pass@123 (initial_annual_balance=30, direct_manager=admin)",
+  "seed_data_creation": "Created employee qa_emp1 (id=0bdb4eee-bcb6-43f3-b364-acd35dcfb4c1) via POST /api/employees. Submitted 2 early-departure requests (3h + 4h), both approved -> 7 total approved hours -> 1 day deducted -> balance annual = 29.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The three new features (configurable hours_per_leave_day, monthly ED PDF report, ED request flow with 4-card summary) are fully working end-to-end. Frontend selectors confirmed: login-username-input, hours-per-leave-day-input, save-general-settings-button, early-departure-summary, summary-approved-hours/-pending-hours/-deducted-days/-hours-until-next, early-departure-hours, early-departure-reason, submit-early-departure, tab-early-departures-monthly, edm-rule/-employees/-hours/-days, edm-row-{empId}, edm-pdf-button. PDF magic bytes verified (%PDF). Setting persists after page reload. Balance is only deducted when total ED hours in month cross the threshold multiple. AttendancePage table hours column shows '—' due to backend not returning hours in LeaveRequestResponse - reported as minor issue.",
+  "rca of the issue": "AttendancePage history hours column '—': backend list endpoint returns LeaveRequestResponse without 'hours' field. Fix by adding hours: Optional[float]=None to LeaveRequestResponse model and copying req.get('hours') in the response builder in leave_routes.get_leave_requests (line 297+)."
+}

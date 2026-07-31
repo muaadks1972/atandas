@@ -17,16 +17,28 @@ UPLOAD_DIR = Path("/app/uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 
 EARLY_DEPARTURE_TYPE = "مغادرة_مبكرة"
-HOURS_PER_LEAVE_DAY = 7
+DEFAULT_HOURS_PER_LEAVE_DAY = 7
+
+
+async def _get_hours_per_leave_day(db) -> float:
+    settings = await db.settings.find_one({"id": "app_settings"}, {"_id": 0}) or {}
+    try:
+        val = float(settings.get("hours_per_leave_day") or DEFAULT_HOURS_PER_LEAVE_DAY)
+        if val <= 0:
+            return DEFAULT_HOURS_PER_LEAVE_DAY
+        return val
+    except (TypeError, ValueError):
+        return DEFAULT_HOURS_PER_LEAVE_DAY
 
 
 async def _apply_early_departure_deduction(db, employee_id: str, ym: str):
     """Recompute early-departure day deductions for one employee for a given YYYY-MM.
-    Sums approved early-departure hours in the month, deducts floor(total_hours / 7)
+    Sums approved early-departure hours in the month, deducts floor(total_hours / threshold)
     days from annual balance (compared to what was already deducted for this month).
+    Threshold is read from app settings (hours_per_leave_day, default 7).
     Idempotent; safe to call after every approval or rejection touching the month.
-    Returns dict with total_hours, target_days, previously_deducted.
     """
+    hours_per_day = await _get_hours_per_leave_day(db)
     state_key = f"{employee_id}:{ym}"
     state_doc = await db.early_departure_state.find_one({"key": state_key}, {"_id": 0}) or {}
     previously_deducted = int(state_doc.get("deducted_days", 0))
@@ -48,7 +60,7 @@ async def _apply_early_departure_deduction(db, employee_id: str, ym: str):
         except (TypeError, ValueError):
             continue
 
-    target_days = int(total_hours // HOURS_PER_LEAVE_DAY)
+    target_days = int(total_hours // hours_per_day)
     diff = target_days - previously_deducted
 
     if diff > 0:
@@ -66,11 +78,11 @@ async def _apply_early_departure_deduction(db, employee_id: str, ym: str):
 
     await db.early_departure_state.update_one(
         {"key": state_key},
-        {"$set": {"key": state_key, "employee_id": employee_id, "ym": ym, "deducted_days": target_days, "last_total_hours": total_hours}},
+        {"$set": {"key": state_key, "employee_id": employee_id, "ym": ym, "deducted_days": target_days, "last_total_hours": total_hours, "hours_per_day": hours_per_day}},
         upsert=True,
     )
 
-    return {"total_hours": total_hours, "target_days": target_days, "previously_deducted": previously_deducted}
+    return {"total_hours": total_hours, "target_days": target_days, "previously_deducted": previously_deducted, "hours_per_day": hours_per_day}
 
 
 @router.get("/early-departure-summary")
@@ -80,6 +92,7 @@ async def early_departure_summary(request: Request, month: Optional[str] = None)
     db = request.state.db
     user = await get_current_user(request)
     ym = month or datetime.now(timezone.utc).strftime("%Y-%m")
+    hours_per_day = await _get_hours_per_leave_day(db)
 
     cursor = db.leave_requests.find(
         {
@@ -102,12 +115,12 @@ async def early_departure_summary(request: Request, month: Optional[str] = None)
             pending_hours += h
             pending_count += 1
 
-    deducted_days = int(approved_hours // HOURS_PER_LEAVE_DAY)
-    remainder_hours = round(approved_hours - deducted_days * HOURS_PER_LEAVE_DAY, 2)
-    hours_until_next_day = round(HOURS_PER_LEAVE_DAY - remainder_hours, 2)
+    deducted_days = int(approved_hours // hours_per_day)
+    remainder_hours = round(approved_hours - deducted_days * hours_per_day, 2)
+    hours_until_next_day = round(hours_per_day - remainder_hours, 2)
     return {
         "month": ym,
-        "hours_per_leave_day": HOURS_PER_LEAVE_DAY,
+        "hours_per_leave_day": hours_per_day,
         "approved_hours": round(approved_hours, 2),
         "pending_hours": round(pending_hours, 2),
         "approved_count": approved_count,

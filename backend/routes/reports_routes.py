@@ -597,6 +597,147 @@ async def early_departures_pdf(request: Request, start_date: Optional[str] = Non
         headers={"Content-Disposition": f"attachment; filename=early_departures_{datetime.now().strftime('%Y%m%d')}.pdf"})
 
 
+async def _get_hours_per_leave_day_for_report(db) -> float:
+    settings = await db.settings.find_one({"id": "app_settings"}, {"_id": 0}) or {}
+    try:
+        val = float(settings.get("hours_per_leave_day") or 7)
+        return val if val > 0 else 7.0
+    except (TypeError, ValueError):
+        return 7.0
+
+
+@router.get("/early-departures/monthly")
+async def early_departures_monthly(request: Request, month: Optional[str] = None):
+    """Monthly summary: per-employee total early-departure hours + deducted days."""
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role not in REPORT_ROLES:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    ym = month or datetime.now().strftime("%Y-%m")
+    hours_per_day = await _get_hours_per_leave_day_for_report(db)
+
+    records = await db.leave_requests.find(
+        {"leave_type": "مغادرة_مبكرة", "start_date": {"$regex": f"^{ym}"}},
+        {"_id": 0}
+    ).sort("start_date", 1).to_list(None)
+
+    # Group by employee
+    by_employee = {}
+    for r in records:
+        emp_id = r["employee_id"]
+        if emp_id not in by_employee:
+            emp = await db.users.find_one({"id": emp_id}, {"_id": 0, "full_name": 1, "employee_number": 1, "department_id": 1})
+            dept = await db.departments.find_one({"id": emp.get("department_id")}, {"_id": 0, "name_ar": 1}) if emp else None
+            by_employee[emp_id] = {
+                "employee_id": emp_id,
+                "employee_name": emp["full_name"] if emp else "غير معروف",
+                "employee_number": emp.get("employee_number", "") if emp else "",
+                "department_name": dept["name_ar"] if dept else "بدون قسم",
+                "approved_hours": 0.0,
+                "pending_hours": 0.0,
+                "total_requests": 0,
+                "approved_requests": 0,
+                "requests": [],
+            }
+        g = by_employee[emp_id]
+        h = float(r.get("hours") or 0)
+        status = r.get("status") or ""
+        if status == "موافقة_نهائية":
+            g["approved_hours"] += h
+            g["approved_requests"] += 1
+        elif status in ("قيد_الانتظار", "موافقة_المدير", "موافقة_القسم"):
+            g["pending_hours"] += h
+        g["total_requests"] += 1
+        g["requests"].append({
+            "start_date": r.get("start_date"),
+            "created_at": r.get("created_at"),
+            "hours": h,
+            "reason": r.get("reason"),
+            "status": status,
+        })
+
+    groups = []
+    total_approved_hours = 0.0
+    total_deducted_days = 0
+    for g in by_employee.values():
+        g["approved_hours"] = round(g["approved_hours"], 2)
+        g["pending_hours"] = round(g["pending_hours"], 2)
+        g["deducted_days"] = int(g["approved_hours"] // hours_per_day)
+        total_approved_hours += g["approved_hours"]
+        total_deducted_days += g["deducted_days"]
+        groups.append(g)
+
+    groups.sort(key=lambda x: (-x["approved_hours"], x["employee_name"]))
+    return {
+        "month": ym,
+        "hours_per_leave_day": hours_per_day,
+        "total_employees": len(groups),
+        "total_records": len(records),
+        "total_approved_hours": round(total_approved_hours, 2),
+        "total_deducted_days": total_deducted_days,
+        "groups": groups,
+    }
+
+
+@router.get("/early-departures/monthly/pdf")
+async def early_departures_monthly_pdf(request: Request, month: Optional[str] = None):
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role not in REPORT_ROLES:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    data = await early_departures_monthly(request, month)
+    ym = data["month"]
+    hours_per_day = data["hours_per_leave_day"]
+
+    font_name, bold_font = _register_arabic_font()
+    output = io.BytesIO()
+    c = canvas.Canvas(output, pagesize=A4)
+    width, height = A4
+
+    y = await _draw_header(
+        c, width, height, db, font_name, bold_font,
+        title="التقرير الشهري للمغادرات المبكرة",
+        subtitle_lines=[
+            f"الشهر: {ym}",
+            f"القاعدة: كل {hours_per_day:g} ساعات = يوم واحد من الرصيد",
+            f"عدد الموظفين: {data['total_employees']} - إجمالي الساعات المعتمدة: {data['total_approved_hours']:g} - إجمالي الأيام المخصومة: {data['total_deducted_days']}",
+            f"تاريخ الإصدار: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+        ],
+    )
+
+    # Table header ribbon
+    c.setFillColorRGB(0, 0.36, 0.59)
+    c.rect(30, y - 5, width - 60, 22, fill=True, stroke=False)
+    c.setFillColorRGB(1, 1, 1)
+    c.setFont(bold_font, 10)
+    header_row = ["أيام مخصومة", "ساعات معتمدة", "طلبات معتمدة", "إجمالي الطلبات", "القسم", "الرقم", "الموظف"]
+    header_x = [55, 130, 205, 280, 355, 445, 500]
+    for x, h in zip(header_x, header_row):
+        c.drawString(x, y + 3, _ar(h))
+    c.setFillColorRGB(0, 0, 0)
+    y -= 25
+
+    c.setFont(font_name, 10)
+    for g in data["groups"]:
+        if y < 90:
+            c.showPage()
+            y = height - 60
+            c.setFont(font_name, 10)
+        c.drawString(55, y, str(g["deducted_days"]))
+        c.drawString(130, y, f"{g['approved_hours']:g}")
+        c.drawString(205, y, str(g["approved_requests"]))
+        c.drawString(280, y, str(g["total_requests"]))
+        c.drawString(355, y, _ar(g["department_name"][:15]))
+        c.drawString(445, y, str(g["employee_number"]))
+        c.drawString(500, y, _ar(g["employee_name"][:22]))
+        y -= 18
+
+    c.save()
+    output.seek(0)
+    return StreamingResponse(output, media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=early_departures_monthly_{ym}.pdf"})
+
+
 @router.get("/export-all")
 async def export_all_excel(request: Request):
     """Export ALL system data into one multi-sheet .xlsx file. Admin/Senior only."""

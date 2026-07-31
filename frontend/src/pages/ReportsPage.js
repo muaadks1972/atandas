@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { toast } from 'sonner';
-import { FileText, Download, Filter, Calendar as CalendarIcon, Users, Clock, Building2, LogOut, Database, Upload, Archive } from 'lucide-react';
+import { FileText, Download, Filter, Calendar as CalendarIcon, Users, Clock, Building2, LogOut, Database, Upload, Archive, Hourglass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -29,6 +29,11 @@ const ReportsPage = () => {
   const [edRecords, setEdRecords] = useState([]);
   const [edLoading, setEdLoading] = useState(false);
 
+  // Monthly early-departure summary
+  const [edmMonth, setEdmMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [edmData, setEdmData] = useState(null);
+  const [edmLoading, setEdmLoading] = useState(false);
+
   // Backup / restore
   const [restoreFile, setRestoreFile] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +44,7 @@ const ReportsPage = () => {
     loadAttendance(month);
     loadDept(deptMonth);
     loadEarlyDepartures();
+    loadEarlyDeparturesMonthly(edmMonth);
   }, []);
 
   const buildQuery = () => {
@@ -106,6 +112,14 @@ const ReportsPage = () => {
     } catch (e) { toast.error('فشل تحميل تقرير المغادرات'); } finally { setEdLoading(false); }
   };
 
+  const loadEarlyDeparturesMonthly = async (m) => {
+    setEdmLoading(true);
+    try {
+      const res = await api.get(`/reports/early-departures/monthly?month=${m}`);
+      setEdmData(res.data);
+    } catch (e) { toast.error('فشل تحميل التقرير الشهري للمغادرات'); } finally { setEdmLoading(false); }
+  };
+
   const restoreBackup = async () => {
     if (!restoreFile) { toast.error('اختر ملف النسخة الاحتياطية أولاً'); return; }
     if (!window.confirm('هذا سيستبدل كل بيانات النظام الحالية بمحتوى الملف. متابعة؟')) return;
@@ -142,6 +156,7 @@ const ReportsPage = () => {
         {tabButton('attendance', 'الحضور الشهري', Clock)}
         {tabButton('by-department', 'إجازات الأقسام', Building2)}
         {tabButton('early-departures', 'المغادرات المبكرة', LogOut)}
+        {tabButton('early-departures-monthly', 'ملخص المغادرات الشهري', Hourglass)}
         {tabButton('export', 'تصدير Excel شامل', Database)}
         {tabButton('backup', 'نسخ احتياطي', Archive)}
       </div>
@@ -362,6 +377,77 @@ const ReportsPage = () => {
                   </table>
                 </div>
               )}
+          </div>
+        </>
+      )}
+
+      {tab === 'early-departures-monthly' && (
+        <>
+          <div className="glass-card p-6">
+            <div className="flex items-center gap-3 flex-wrap">
+              <Hourglass className="text-primary" size={20} />
+              <Label className="font-semibold dark:text-slate-200">الشهر</Label>
+              <Input type="month" value={edmMonth} onChange={(e) => { setEdmMonth(e.target.value); loadEarlyDeparturesMonthly(e.target.value); }} className="max-w-[200px]" data-testid="edm-month-input" />
+              <div className="flex-1" />
+              <Button onClick={() => downloadFile(`/reports/early-departures/monthly/pdf?month=${edmMonth}`, `early_departures_monthly_${edmMonth}.pdf`, 'edm-pdf')} disabled={downloading === 'edm-pdf'} variant="outline" className="border-danger text-danger hover:bg-danger/10" data-testid="edm-pdf-button">
+                <Download className="ms-2" size={16} /> تصدير PDF
+              </Button>
+            </div>
+          </div>
+          <div className="glass-card p-6">
+            {edmLoading ? (
+              <div className="text-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div></div>
+            ) : !edmData || !edmData.groups?.length ? (
+              <p className="text-slate-500 dark:text-slate-400 text-center py-8">لا توجد مغادرات في هذا الشهر</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+                  <div className="rounded-2xl bg-primary/5 border border-primary/20 p-4 text-center">
+                    <p className="text-xs text-primary mb-1">القاعدة</p>
+                    <p className="text-2xl font-bold text-primary" data-testid="edm-rule">كل {edmData.hours_per_leave_day} س = يوم</p>
+                  </div>
+                  <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 p-4 text-center">
+                    <p className="text-xs text-emerald-700 mb-1">الموظفون</p>
+                    <p className="text-2xl font-bold text-emerald-800" data-testid="edm-employees">{edmData.total_employees}</p>
+                  </div>
+                  <div className="rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 p-4 text-center">
+                    <p className="text-xs text-amber-700 mb-1">إجمالي الساعات المعتمدة</p>
+                    <p className="text-2xl font-bold text-amber-800" data-testid="edm-hours">{edmData.total_approved_hours}</p>
+                  </div>
+                  <div className="rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 p-4 text-center">
+                    <p className="text-xs text-red-700 mb-1">إجمالي الأيام المخصومة</p>
+                    <p className="text-2xl font-bold text-red-800" data-testid="edm-days">{edmData.total_deducted_days}</p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700">
+                        {['الموظف','الرقم','القسم','إجمالي الطلبات','معتمدة','ساعات معتمدة','ساعات قيد الموافقة','أيام مخصومة'].map(h => (
+                          <th key={h} className="text-right py-2 px-3 font-semibold">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {edmData.groups.map((g) => (
+                        <tr key={g.employee_id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-white/40 dark:hover:bg-slate-800/40" data-testid={`edm-row-${g.employee_id}`}>
+                          <td className="py-2 px-3 font-semibold">{g.employee_name}</td>
+                          <td className="py-2 px-3 font-mono text-slate-600">{g.employee_number}</td>
+                          <td className="py-2 px-3 text-slate-600">{g.department_name}</td>
+                          <td className="py-2 px-3">{g.total_requests}</td>
+                          <td className="py-2 px-3 text-emerald-700 font-semibold">{g.approved_requests}</td>
+                          <td className="py-2 px-3 font-mono text-emerald-800">{g.approved_hours}</td>
+                          <td className="py-2 px-3 font-mono text-amber-700">{g.pending_hours}</td>
+                          <td className="py-2 px-3">
+                            <span className="px-2 py-1 rounded-full bg-red-100 text-red-700 text-xs font-bold">{g.deducted_days}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
         </>
       )}
