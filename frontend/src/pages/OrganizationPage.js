@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { toast } from 'sonner';
-import { Building2, Plus, Trash2, GitBranch } from 'lucide-react';
+import { Building2, Plus, Trash2, GitBranch, Upload, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,6 +18,39 @@ const OrganizationPage = () => {
   const [showSectionDialog, setShowSectionDialog] = useState(false);
   const [newDeptName, setNewDeptName] = useState('');
   const [newSection, setNewSection] = useState({ name_ar: '', department_id: 'independent' });
+  const [importFile, setImportFile] = useState(null);
+  const [importing, setImporting] = useState(false);
+
+  const downloadTemplate = async () => {
+    try {
+      const res = await api.get('/organization/import/template', { responseType: 'blob' });
+      const url = URL.createObjectURL(new Blob([res.data]));
+      const a = document.createElement('a');
+      a.href = url; a.download = 'organization_template.xlsx'; a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('فشل تحميل النموذج');
+    }
+  };
+
+  const importExcel = async () => {
+    if (!importFile) { toast.error('اختر ملف Excel أولاً'); return; }
+    setImporting(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', importFile);
+      const res = await api.post('/organization/import', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const r = res.data;
+      toast.success(`✅ استيراد: ${r.departments_created} قسم و ${r.sections_created} شعبة`);
+      if (r.skipped?.length) toast.info(`تم تخطي ${r.skipped.length} عنصر (موجود مسبقاً)`);
+      setImportFile(null);
+      fetchData();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'فشل الاستيراد');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   useEffect(() => { fetchData(); }, []);
 
@@ -103,7 +136,10 @@ const OrganizationPage = () => {
             <h1 className="text-3xl font-bold text-slate-900 font-heading mb-2">الهيكل التنظيمي</h1>
             <p className="text-slate-600">إدارة الأقسام والشعب</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
+            <Button onClick={downloadTemplate} variant="outline" className="border-secondary text-secondary hover:bg-secondary/10" data-testid="download-template-button">
+              <Download className="ms-2" size={18} /> تحميل نموذج Excel
+            </Button>
             <Dialog open={showDeptDialog} onOpenChange={setShowDeptDialog}>
               <DialogTrigger asChild>
                 <Button className="bg-primary hover:bg-primary-hover" data-testid="add-department-button">
@@ -161,6 +197,19 @@ const OrganizationPage = () => {
               </DialogContent>
             </Dialog>
           </div>
+        </div>
+      </div>
+
+      <div className="glass-card p-6" data-testid="import-section">
+        <h2 className="text-xl font-bold text-slate-900 mb-3 font-heading flex items-center gap-2">
+          <Upload className="text-primary" size={22} /> استيراد الهيكل التنظيمي من Excel
+        </h2>
+        <p className="text-sm text-slate-600 mb-4">حمّل النموذج، املأ صفحة <strong>Departments</strong> بأسماء الأقسام وصفحة <strong>Sections</strong> بأسماء الشعب مع عمود <strong>department_name</strong> لربطها (اترك العمود فارغاً للشعب المستقلة)، ثم ارفع الملف.</p>
+        <div className="flex gap-3 items-center flex-wrap">
+          <Input type="file" accept=".xlsx,.xls" onChange={(e) => setImportFile(e.target.files?.[0])} className="max-w-md" data-testid="import-file-input" />
+          <Button onClick={importExcel} disabled={!importFile || importing} className="bg-primary hover:bg-primary-hover" data-testid="import-org-button">
+            <Upload className="ms-2" size={16} /> {importing ? 'جاري الاستيراد...' : 'استيراد'}
+          </Button>
         </div>
       </div>
 

@@ -140,6 +140,10 @@ const EmployeesPage = () => {
                       <Input value={newEmployee.full_name} onChange={(e) => setNewEmployee({ ...newEmployee, full_name: e.target.value })} required data-testid="employee-name-input" placeholder="محمد أحمد" />
                     </div>
                     <div>
+                      <Label className="font-semibold mb-2 block">الرقم الوظيفي</Label>
+                      <Input value="سيُولّد تلقائياً عند الحفظ (0001، 0002 ...)" disabled className="bg-slate-100 text-slate-500 cursor-not-allowed" data-testid="employee-number-readonly" />
+                    </div>
+                    <div>
                       <Label className="font-semibold mb-2 block">الرقم الوظيفي *</Label>
                       <Input value={newEmployee.employee_number} onChange={(e) => setNewEmployee({ ...newEmployee, employee_number: e.target.value })} required data-testid="employee-number-input" placeholder="EMP001" />
                     </div>

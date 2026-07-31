@@ -8,9 +8,25 @@ from datetime import datetime, timezone
 import uuid
 import csv
 import io
+import re
 from typing import List, Optional
 
 router = APIRouter(prefix="/employees", tags=["employees"])
+
+
+async def _next_employee_number(db) -> str:
+    """Generate next unused 4-digit employee number (0001, 0002, ...). Non-editable, unique."""
+    docs = await db.users.find({}, {"_id": 0, "employee_number": 1}).to_list(None)
+    max_n = 0
+    for d in docs:
+        s = str(d.get("employee_number") or "")
+        m = re.search(r"(\d+)$", s)
+        if m:
+            n = int(m.group(1))
+            if n > max_n:
+                max_n = n
+    return f"{max_n + 1:04d}"
+
 
 @router.post("", response_model=UserResponse)
 async def create_employee(
@@ -25,15 +41,14 @@ async def create_employee(
     existing = await db.users.find_one({"email": user_data.email}, {"_id": 0})
     if existing:
         raise HTTPException(status_code=400, detail="البريد الإلكتروني مستخدم بالفعل")
-    
-    existing_emp = await db.users.find_one({"employee_number": user_data.employee_number}, {"_id": 0})
-    if existing_emp:
-        raise HTTPException(status_code=400, detail="الرقم الوظيفي مستخدم بالفعل")
-    
+
+    # Employee number is ALWAYS auto-generated. Any client-supplied value is ignored.
+    employee_number = await _next_employee_number(db)
+
     user = User(
         id=str(uuid.uuid4()),
         full_name=user_data.full_name,
-        employee_number=user_data.employee_number,
+        employee_number=employee_number,
         email=user_data.email,
         password_hash=get_password_hash(user_data.password),
         role=user_data.role,
@@ -106,11 +121,12 @@ async def bulk_import_employees(
             if existing:
                 errors.append(f"البريد {row['email']} موجود مسبقاً")
                 continue
-            
+
+            employee_number = await _next_employee_number(db)
             user = User(
                 id=str(uuid.uuid4()),
                 full_name=row['full_name'],
-                employee_number=row['employee_number'],
+                employee_number=employee_number,
                 email=row['email'],
                 password_hash=get_password_hash(row.get('password', '123456')),
                 role=UserRole(row.get('role', 'موظف')),

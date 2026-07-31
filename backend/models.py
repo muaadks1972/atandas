@@ -56,7 +56,7 @@ class User(BaseModel):
 
 class UserCreate(BaseModel):
     full_name: str
-    employee_number: str
+    employee_number: Optional[str] = None  # Ignored on create - always auto-generated
     email: str
     password: str
     role: UserRole

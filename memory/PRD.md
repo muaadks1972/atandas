@@ -20,6 +20,12 @@
 - Multi-level approval (≤7 = section only, 8-14 = section→dept, >14 = section→dept→senior)
 - Notification bell with pending count + polling
 
+### Iteration 13 (2026-07-31) - Org import + auto employee numbers
+- ✅ **Excel organizational-structure import**: `GET /organization/import/template` returns a blank 2-sheet template (Departments/name_ar + Sections/name_ar+department_name). `POST /organization/import` accepts the filled workbook — skips duplicates, logs which items were skipped, and never touches employees. UI in OrganizationPage: template download + file upload + import button. Verified via curl round-trip (2 depts + 2 sections created).
+- ✅ **Auto 4-digit employee numbers**: Added `_next_employee_number(db)` which scans max existing digits and returns the next value zero-padded to 4 (0001, 0002, ...). Applied in `create_employee` and `bulk-import`. `UserCreate.employee_number` is now `Optional[str]` and is IGNORED on create. Migrated all 31 existing users to sequential 4-digit numbers ordered by created_at.
+- ✅ **UI hardening**: EmployeesPage add-employee form replaces the employee_number input with a read-only field showing "سيُولّد تلقائياً عند الحفظ (0001، 0002 ...)" — employees cannot pick their own number.
+- Verified via curl: new employee auto-generated `0032` (next after migration).
+
 ### Iteration 12 (2026-07-31) - Reports expansion + Backup/Restore
 - ✅ **Monthly leaves-by-department report**: New `GET /reports/leaves/by-department?month=YYYY-MM` (JSON) + `/pdf`. Groups leaves by department, shows breakdown by type, employee list with total requests and total days each. Uses `_draw_header` (logo + company name).
 - ✅ **Early-departures report**: New `GET /reports/early-departures?start_date&end_date` (JSON) + `/pdf`. Lists all `مغادرة_مبكرة` records with employee, department, submission time, reason, status.
