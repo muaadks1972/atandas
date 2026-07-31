@@ -1,0 +1,25 @@
+{
+  "summary": "E2E frontend verification of GCAAN Leave Management submit-for + Timeline + submitted-by chip. All requested criteria PASS: (1) qa_adm login → sidebar 'nav-submit-leave' visible; (2) AdminSubmitLeavePage now populates employee list — 'موظف QA' selectable row visible (previous 403 blocker on GET /api/employees is FIXED — verified via API and UI); (3) Submit-for POST /api/leave-requests/submit-for → 200 (created id b0954a04-025d-4a3c-850c-c35535ba1341); (4) qa_mgr sees new قيد_الانتظار card with submitted-by chip 'قُدِّم بواسطة: مكتب إدارية قسم (إدارية قسم QA)', Timeline block with GitBranch icon, initial event 'قُدِّم بواسطة إدارية قسم QA (إدارية قسم) نيابةً عن موظف QA' + pulsing yellow 'بانتظار مراجعة رئيس القسم / المدير المسؤول'; (5) After clicking موافقة → POST /approve returns status=موافقة_نهائية, new green timeline-event-<id>-0 shows 'موافقة (موافقة نهائية) — رئيس قسم QA (رئيس قسم)' with timestamp, status badge flips to green 'موافق', pulsing dot removed; (6) Zero console errors throughout the flow.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "AdminSubmitLeavePage", "issues": ["Uses native window.confirm() for submit confirmation — works but inconsistent with app's shadcn dialog styling used elsewhere; also complicates automated testing. Consider replacing with an in-app modal."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "AdminSubmitLeavePage.js:86 uses window.confirm — should use a shadcn AlertDialog to match app-wide UX and be more test-friendly.",
+    "The employee row uses a custom icon-based check rather than a native input[type=checkbox], so form-testing tools relying on standard checkbox semantics need data-testid or aria-selected. Currently the row is auto-selected when list has exactly one entry — nice UX touch but no visible aria-selected/aria-checked attribute for a11y/testing."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "100%"},
+  "test_credentials": "admin/Admin@123 ; qa_mgr/Pass@123 ; qa_adm/Pass@123 ; qa_emp/Pass@123 (all present in DB in قسم QA — id 571a157b-1405-49f4-8be4-19ee04d0facd)",
+  "seed_data_creation": "Created new pending leave request via UI as qa_adm for موظف QA — id b0954a04-025d-4a3c-850c-c35535ba1341, dates 2026-11-01→2026-11-01, reason 'دورة نهائية'. Then approved via UI by qa_mgr → status موافقة_نهائية. Two prior requests from iter 9 remain in DB (10-05 موافقة_نهائية + 10-07 مرفوض).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "GET /api/employees fix confirmed working — إدارية_قسم gets scoped list (only same-department employees). Full submit-for → approve UI E2E path is 100% functional. All data-testid selectors used: nav-submit-leave, employee-row-*, submit-leave-button, submitted-by-*, timeline-<id>, timeline-event-<id>-<n>. Note: AdminSubmitLeavePage confirmation uses window.confirm — playwright tests must register a page.on('dialog', accept) handler; otherwise submit will silently no-op.",
+  "rca of the issue": "N/A — bug from iter 9 already fixed by main agent."
+}

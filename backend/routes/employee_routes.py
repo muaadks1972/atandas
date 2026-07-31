@@ -91,16 +91,35 @@ async def get_employees(
 ):
     db = request.state.db
     user = await get_current_user(request)
-    
-    if user.role not in [UserRole.ADMIN, UserRole.SENIOR_MANAGEMENT]:
-        raise HTTPException(status_code=403, detail="ليس لديك صلاحية عرض جميع الموظفين")
-    
+
+    allowed_roles = {
+        UserRole.ADMIN,
+        UserRole.SENIOR_MANAGEMENT,
+        UserRole.DEPARTMENT_MANAGER,
+        UserRole.SECTION_MANAGER,
+        UserRole.DEPARTMENT_ADMIN,
+        UserRole.SECTION_ADMIN,
+    }
+    if user.role not in allowed_roles:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية عرض الموظفين")
+
     projection = {"_id": 0, "password_hash": 0}
-    # Only admin sees plain_password; hide from senior management
+    # Only admin sees plain_password; hide from everyone else
     if user.role != UserRole.ADMIN:
         projection["plain_password"] = 0
 
-    employees = await db.users.find({}, projection).to_list(None)
+    # Scope for non-super roles
+    query = {}
+    if user.role in (UserRole.DEPARTMENT_ADMIN, UserRole.DEPARTMENT_MANAGER):
+        if user.department_id:
+            query["department_id"] = user.department_id
+    elif user.role in (UserRole.SECTION_ADMIN, UserRole.SECTION_MANAGER):
+        if user.section_id:
+            query["section_id"] = user.section_id
+        elif user.department_id:
+            query["department_id"] = user.department_id
+
+    employees = await db.users.find(query, projection).to_list(None)
     return [UserResponse(**emp) for emp in employees]
 
 @router.post("/bulk-import")
