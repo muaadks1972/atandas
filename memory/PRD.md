@@ -100,9 +100,17 @@
 - [ ] PWA installability
 - [ ] Employee self-service transfer requests
 
+### Iteration 14 (2026-07-31) - Username-based auth (email → username)
+- ✅ **Login switched to username**: `LoginRequest` now uses `username` (backward-compat: server also matches old `email` in `$or`). `LoginPage` renamed field/label to "اسم المستخدم"; hint updated to `admin / Admin@123`.
+- ✅ **User model**: `username: str` (required, unique), `email: Optional[str] = None`. `UserResponse` returns both.
+- ✅ **Admin seed rewired**: `seed_admin()` now checks `{"username": "admin"}` and creates admin with `username="admin"`, `email=None`, `employee_number="0001"`. Existing admin doc already migrated in DB.
+- ✅ **EmployeesPage**: replaced manual `employee_number` field with `username` field (required); `email` field is now optional (label reads "اختياري"). Table column shows اسم المستخدم instead of email. CSV template updated to `full_name,username,email,password,role,work_type`.
+- ✅ **employee_routes**: `create_employee` checks uniqueness on `username` (Arabic error "اسم المستخدم مستخدم بالفعل"). `bulk_import_employees` accepts `username` (falls back to `email` col for legacy files) and passes `plain_password` for admin visibility.
+- ✅ **Bug fix**: fixed a corrupted `employee_routes.py` where `update_balance` had been split by an accidental insertion — restored full function + separated `PasswordReset` endpoint below it.
+- ✅ **Verified via curl**: admin login (`admin/Admin@123`) ✅, employee create without email (auto-number 0033, username `mohammed_test`) ✅, duplicate-username 400 ✅, new-employee login ✅.
+
 ## Test Credentials
-- Admin: admin@airport.gov / Admin@123
-- Test Employee: ahmed@airport.gov / Test@123
+- Admin: `admin` / `Admin@123` (see `/app/memory/test_credentials.md`)
 
 ## Test Reports
 - Iteration 1-3 all passed

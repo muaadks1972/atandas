@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { LogIn, Eye, EyeOff } from 'lucide-react';
 
 const LoginPage = () => {
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -19,7 +19,7 @@ const LoginPage = () => {
     setLoading(true);
 
     try {
-      await login(email, password);
+      await login(username, password);
       toast.success('تم تسجيل الدخول بنجاح');
       navigate('/dashboard');
     } catch (error) {
@@ -67,18 +67,19 @@ const LoginPage = () => {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
-            <label htmlFor="email" className="block text-sm font-semibold text-slate-700 mb-2">
-              البريد الإلكتروني
+            <label htmlFor="username" className="block text-sm font-semibold text-slate-700 mb-2">
+              اسم المستخدم
             </label>
             <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              id="username"
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
               className="input-glass w-full"
-              placeholder="مثال: admin@airport.gov"
+              placeholder="مثال: admin"
               required
-              data-testid="login-email-input"
+              autoComplete="username"
+              data-testid="login-username-input"
             />
           </div>
 
@@ -127,7 +128,7 @@ const LoginPage = () => {
 
         <div className="mt-6 p-4 bg-blue-50/50 rounded-2xl border border-blue-200/50">
           <p className="text-xs text-slate-600 text-center">
-            <strong>حساب تجريبي:</strong> admin@airport.gov / Admin@123
+            <strong>حساب المدير:</strong> admin / Admin@123
           </p>
         </div>
       </div>

@@ -21,7 +21,7 @@ const EmployeesPage = () => {
   const [submitting, setSubmitting] = useState(false);
 
   const [newEmployee, setNewEmployee] = useState({
-    full_name: '', employee_number: '', email: '', password: '',
+    full_name: '', username: '', email: '', password: '',
     role: 'موظف', work_type: 'صباحي',
     department_id: '', section_id: '', direct_manager_id: '',
     initial_annual_balance: 0
@@ -54,12 +54,13 @@ const EmployeesPage = () => {
       if (!payload.department_id) delete payload.department_id;
       if (!payload.section_id) delete payload.section_id;
       if (!payload.direct_manager_id) delete payload.direct_manager_id;
+      if (!payload.email) delete payload.email;
 
       await api.post('/employees', payload);
       toast.success('تمت إضافة الموظف بنجاح');
       setShowAddDialog(false);
       setNewEmployee({
-        full_name: '', employee_number: '', email: '', password: '',
+        full_name: '', username: '', email: '', password: '',
         role: 'موظف', work_type: 'صباحي',
         department_id: '', section_id: '', direct_manager_id: '',
         initial_annual_balance: 0
@@ -95,7 +96,7 @@ const EmployeesPage = () => {
   };
 
   const downloadTemplate = () => {
-    const csv = '\ufefffull_name,employee_number,email,password,role,work_type\nأحمد محمد,EMP002,ahmed2@airport.gov,Pass@123,موظف,صباحي';
+    const csv = '\ufefffull_name,username,email,password,role,work_type\nأحمد محمد,ahmed,ahmed@airport.gov,Pass@123,موظف,صباحي';
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -144,12 +145,12 @@ const EmployeesPage = () => {
                       <Input value="سيُولّد تلقائياً عند الحفظ (0001، 0002 ...)" disabled className="bg-slate-100 text-slate-500 cursor-not-allowed" data-testid="employee-number-readonly" />
                     </div>
                     <div>
-                      <Label className="font-semibold mb-2 block">الرقم الوظيفي *</Label>
-                      <Input value={newEmployee.employee_number} onChange={(e) => setNewEmployee({ ...newEmployee, employee_number: e.target.value })} required data-testid="employee-number-input" placeholder="EMP001" />
+                      <Label className="font-semibold mb-2 block">اسم المستخدم *</Label>
+                      <Input value={newEmployee.username} onChange={(e) => setNewEmployee({ ...newEmployee, username: e.target.value })} required data-testid="employee-username-input" placeholder="ahmed" autoComplete="off" />
                     </div>
                     <div>
-                      <Label className="font-semibold mb-2 block">البريد الإلكتروني *</Label>
-                      <Input type="email" value={newEmployee.email} onChange={(e) => setNewEmployee({ ...newEmployee, email: e.target.value })} required data-testid="employee-email-input" placeholder="user@airport.gov" />
+                      <Label className="font-semibold mb-2 block">البريد الإلكتروني (اختياري)</Label>
+                      <Input type="email" value={newEmployee.email} onChange={(e) => setNewEmployee({ ...newEmployee, email: e.target.value })} data-testid="employee-email-input" placeholder="user@airport.gov" />
                     </div>
                     <div>
                       <Label className="font-semibold mb-2 block">كلمة المرور *</Label>
@@ -247,7 +248,7 @@ const EmployeesPage = () => {
                 <form onSubmit={handleImport} className="space-y-4">
                   <div className="p-4 bg-blue-50 rounded-2xl border border-blue-200 text-sm text-blue-900">
                     <p className="font-semibold mb-2">الأعمدة المطلوبة:</p>
-                    <code className="text-xs">full_name, employee_number, email, password, role, work_type</code>
+                    <code className="text-xs">full_name, username, email, password, role, work_type</code>
                     <Button type="button" variant="link" onClick={downloadTemplate} className="px-0 mt-2 text-primary" data-testid="download-template-button">
                       <Download className="ms-1" size={14} /> تحميل قالب CSV
                     </Button>
@@ -282,7 +283,7 @@ const EmployeesPage = () => {
                 <tr className="border-b border-slate-200">
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">الاسم الكامل</th>
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">الرقم الوظيفي</th>
-                  <th className="text-right py-3 px-4 font-semibold text-slate-700">البريد</th>
+                  <th className="text-right py-3 px-4 font-semibold text-slate-700">اسم المستخدم</th>
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">الدور</th>
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">نوع العمل</th>
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">رصيد الإجازة</th>
@@ -294,7 +295,7 @@ const EmployeesPage = () => {
                   <tr key={employee.id} className="border-b border-slate-100 hover:bg-white/40 transition-colors" data-testid={`employee-row-${employee.id}`}>
                     <td className="py-3 px-4 font-semibold text-slate-900">{employee.full_name}</td>
                     <td className="py-3 px-4 text-slate-700">{employee.employee_number}</td>
-                    <td className="py-3 px-4 text-slate-700">{employee.email}</td>
+                    <td className="py-3 px-4 text-slate-700">{employee.username}</td>
                     <td className="py-3 px-4">
                       <span className="px-3 py-1 bg-primary/10 text-primary rounded-full text-xs font-semibold">{employee.role}</span>
                     </td>

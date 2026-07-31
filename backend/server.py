@@ -24,21 +24,23 @@ UPLOAD_DIR = Path("/app/uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 
 async def seed_admin():
-    existing = await db.users.find_one({"email": "admin@airport.gov"}, {"_id": 0})
+    existing = await db.users.find_one({"username": "admin"}, {"_id": 0})
     if not existing:
         admin_user = User(
             id=str(uuid.uuid4()),
             full_name="مدير النظام",
-            employee_number="ADMIN001",
-            email="admin@airport.gov",
+            employee_number="0001",
+            username="admin",
+            email=None,
             password_hash=get_password_hash("Admin@123"),
+            plain_password="Admin@123",
             role=UserRole.ADMIN,
             work_type=WorkType.MORNING
         )
         doc = admin_user.model_dump()
         doc['created_at'] = doc['created_at'].isoformat()
         await db.users.insert_one(doc)
-        logging.info("تم إنشاء حساب المدير: admin@airport.gov / Admin@123")
+        logging.info("تم إنشاء حساب المدير: admin / Admin@123")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

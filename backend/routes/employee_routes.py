@@ -38,9 +38,9 @@ async def create_employee(
     if admin.role != UserRole.ADMIN:
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية إضافة موظفين")
     
-    existing = await db.users.find_one({"email": user_data.email}, {"_id": 0})
+    existing = await db.users.find_one({"username": user_data.username}, {"_id": 0})
     if existing:
-        raise HTTPException(status_code=400, detail="البريد الإلكتروني مستخدم بالفعل")
+        raise HTTPException(status_code=400, detail="اسم المستخدم مستخدم بالفعل")
 
     # Employee number is ALWAYS auto-generated. Any client-supplied value is ignored.
     employee_number = await _next_employee_number(db)
@@ -49,6 +49,7 @@ async def create_employee(
         id=str(uuid.uuid4()),
         full_name=user_data.full_name,
         employee_number=employee_number,
+        username=user_data.username,
         email=user_data.email,
         password_hash=get_password_hash(user_data.password),
         plain_password=user_data.password,
@@ -124,9 +125,13 @@ async def bulk_import_employees(
     
     for row in csv_reader:
         try:
-            existing = await db.users.find_one({"email": row['email']}, {"_id": 0})
+            username_val = (row.get('username') or row.get('email') or '').strip()
+            if not username_val:
+                errors.append("صف بدون اسم مستخدم")
+                continue
+            existing = await db.users.find_one({"username": username_val}, {"_id": 0})
             if existing:
-                errors.append(f"البريد {row['email']} موجود مسبقاً")
+                errors.append(f"اسم المستخدم {username_val} موجود مسبقاً")
                 continue
 
             employee_number = await _next_employee_number(db)
@@ -134,8 +139,10 @@ async def bulk_import_employees(
                 id=str(uuid.uuid4()),
                 full_name=row['full_name'],
                 employee_number=employee_number,
-                email=row['email'],
+                username=username_val,
+                email=row.get('email') or None,
                 password_hash=get_password_hash(row.get('password', '123456')),
+                plain_password=row.get('password', '123456'),
                 role=UserRole(row.get('role', 'موظف')),
                 department_id=row.get('department_id'),
                 section_id=row.get('section_id'),
@@ -149,7 +156,7 @@ async def bulk_import_employees(
             imported += 1
             
         except Exception as e:
-            errors.append(f"خطأ في الصف {row.get('email', 'غير معروف')}: {str(e)}")
+            errors.append(f"خطأ في الصف {row.get('username') or row.get('email', 'غير معروف')}: {str(e)}")
     
     await log_audit(db, admin.id, "استيراد_جماعي", f"تم استيراد {imported} موظف", request)
     
