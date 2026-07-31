@@ -169,7 +169,7 @@
 ### Iteration 23 (2026-07-31) - Employees list visibility for admin-office roles
 - ✅ **Fix `GET /api/employees` 403 for admin-office roles**: broadened the allow-list to also permit `DEPARTMENT_ADMIN`, `SECTION_ADMIN`, `DEPARTMENT_MANAGER`, `SECTION_MANAGER`. Non-super roles are automatically **scoped**: department admins/managers see only their department; section admins/managers see only their section (falls back to department if section_id is missing). ADMIN and SENIOR_MANAGEMENT still see everyone. `plain_password` is hidden from anyone except ADMIN.
 - ✅ **AdminSubmitLeavePage**: shows a toast if the employees list arrives empty so the admin office knows something is off with their scope.
-- ✅ **Verified via curl**: qa_adm now sees the 3 users in their department; qa_emp still gets a proper 403 with Arabic message.
+- ✅ **Verified via curl**: qa_adm now sees the 3 users in their department (previously 403); qa_emp still gets a proper 403 with Arabic message.
 
 ## Test Credentials
 - Admin: `admin` / `Admin@123` (see `/app/memory/test_credentials.md`)
