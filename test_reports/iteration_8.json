@@ -1,0 +1,39 @@
+{
+  "summary": "Iteration 8: Verified the two 'just-shipped' UI features. Feature (1) 'submitted-by' blue chip IS implemented in LeaveRequestsPage.js (lines 207-216, testid 'submitted-by-<id>') and renders when submitted_by_role is present. Feature (2) - the vertical approval Timeline block - is COMPLETELY MISSING from the codebase. Neither the frontend Timeline JSX/GitBranch icon nor the backend `approvals[]` field on LeaveRequestResponse exists. Login/sidebar/nav-submit-leave/manifest/sw all work correctly. Skipped the deep seeding/E2E timeline flow because the feature literally isn't there to test.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/leave-requests (LeaveRequestResponse)", "issue": "The model in /app/backend/models.py (lines 156-179) does NOT expose an `approvals` field. leave_routes.get_leave_requests (lines 407-428) never returns approval history. Frontend cannot render the Timeline without this array. The review_request explicitly claims 'LeaveRequestResponse now exposes submitted_by, submitted_by_name, submitted_by_role, approvals' - only the first three are present; `approvals` was not shipped.", "priority": "CRITICAL"},
+      {"endpoint": "POST /api/leave-requests/{id}/approve|reject and /submit-for and /bulk-approve", "issue": "leave_routes.py does not push events into an `approvals[]` array on the leave-request document on create/approve/reject actions (no $push seen). Timeline cannot be reconstructed. The review notes 'pushes to approvals[] on each action' - this behaviour is missing.", "priority": "CRITICAL"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "LeaveRequestsPage.js", "issue": "Timeline block is not rendered anywhere. grep for 'timeline', 'Timeline', 'GitBranch', 'approvals' in the file returns zero matches. The only markup on each card is: header (name + status + submitted-by chip), 4 date/day/created_at tiles, reason, optional attachment, optional rejection_reason box, and approve/reject/print buttons. Expected: a vertical Timeline block with testid 'timeline-<id>' and per-event testid 'timeline-event-<id>-<index>' showing creation + each approval/rejection with actor + timestamp + pulsing yellow pending dot at bottom. Not present.", "selector": "[data-testid^='timeline-']", "priority": "CRITICAL"}
+    ],
+    "integration_issues": [
+      {"flow": "Approval Timeline end-to-end (qa_adm submits-for qa_emp -> qa_mgr sees timeline -> approves -> green event appears)", "issue": "Cannot be exercised because Timeline UI + backend approvals[] both missing. Runtime DOM confirmed 0 elements matching [data-testid^='timeline-'].", "affected_selectors": ["timeline-<id>", "timeline-event-<id>-<index>"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_8.json"],
+  "action_items": [
+    "Backend: add `approvals: List[dict] = []` (or a typed model) to LeaveRequestResponse in /app/backend/models.py and populate it from the stored document in leave_routes.get_leave_requests.",
+    "Backend: in every mutation (POST /leave-requests, POST /leave-requests/submit-for, POST /leave-requests/{id}/approve, POST /leave-requests/{id}/reject, POST /leave-requests/bulk-approve), $push to approvals[] with {action, actor_id, actor_name, actor_role, at, note?} so the timeline can be reconstructed.",
+    "Frontend LeaveRequestsPage.js: render a Timeline block per card with data-testid='timeline-<id>'. Include the initial creation event ('قُدِّم بواسطة إدارية تايم (إدارية قسم) نيابةً عن …' when submitted_by present, else 'قُدِّم الطلب بواسطة <employee_name>'), one event per approvals[] entry (green for approve, red for reject with rejection_reason shown as ملاحظة), and a pulsing yellow dot at bottom labelled 'بانتظار مراجعة رئيس القسم' while status === 'قيد_الانتظار'. Use lucide GitBranch icon. Add per-event testid 'timeline-event-<id>-<index>'."
+  ],
+  "critical_code_review_comments": [
+    "The review request treats the Timeline as shipped but neither backend nor frontend contains any Timeline / approvals[] code. Highest-priority regression.",
+    "submitted_by role Arabic value in DB uses underscore (e.g., 'إدارية_قسم'); LeaveRequestsPage.js line 213 does `String(request.submitted_by_role).replace('_', ' ')` - only replaces FIRST underscore. Fine for single-underscore roles but use replaceAll or /_/g for safety.",
+    "Backend leave_routes.get_leave_requests doesn't project _id out via {'_id':0}; ensure ObjectId isn't leaked (already verified LeaveRequestResponse uses extra='ignore', so fine).",
+    "AdminSubmitLeavePage passes `hours` in form even when leave_type !== ساعية; backend should ignore or validate."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend-only review; but 2 backend gaps blocking the feature)", "frontend": "50% - feature (1) chip present in code; feature (2) Timeline absent"},
+  "test_credentials": "Admin: admin / Admin@123 (verified working via login flow)",
+  "seed_data_creation": "None - halted seeding because target feature (Timeline) is not implemented; further seeding would not surface additional signal beyond what the code inspection already confirms.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "After E1 ships the missing Timeline (backend approvals[] on model + $push on every mutation, and the frontend Timeline JSX block using GitBranch icon), re-run the full E2E from the review_request: seed qa_mgr/qa_adm/qa_emp under 'قسم اختبار', have qa_adm submit-for qa_emp, log in as qa_mgr and assert [data-testid='submitted-by-<id>'] AND [data-testid='timeline-<id>'] both visible; approve and verify a new green [data-testid='timeline-event-<id>-1']; then self-submit as qa_emp, reject as qa_mgr, verify red timeline event with rejection reason as ملاحظة. Login/sidebar/nav-submit-leave/PWA all already work; do not re-verify those. Sidebar item testid confirmed = 'nav-submit-leave'. Admin route ('/leave-requests') and admin-submit-leave-page ('/admin-submit-leave' or similar) both render for مدير_نظام.",
+  "rca of the issue": "Root cause: PR that was supposed to add the Timeline feature was only partially merged. The `submitted_by/_name/_role` triple made it into LeaveRequestResponse and into LeaveRequestsPage.js, but the `approvals` array on the model, the $push logic in every mutation endpoint in leave_routes.py, and the entire Timeline JSX block (with GitBranch icon and testids) in LeaveRequestsPage.js were never added. Reproduction: (1) grep -n 'approvals\\|timeline\\|GitBranch' /app/frontend/src/pages/LeaveRequestsPage.js returns 0 hits; (2) grep -n 'approvals' /app/backend/models.py returns 0 hits; (3) runtime DOM check on /leave-requests logged as admin shows 0 elements with data-testid starting with 'timeline-'. Mitigation: main agent must implement the backend approvals[] push logic and frontend Timeline block per action_items above, then request retest."
+}
