@@ -17,6 +17,7 @@ import AuditLogPage from './pages/AuditLogPage';
 import DepartmentManagePage from './pages/DepartmentManagePage';
 import SettingsPage from './pages/SettingsPage';
 import ChangePasswordPage from './pages/ChangePasswordPage';
+import AdminSubmitLeavePage from './pages/AdminSubmitLeavePage';
 import Sidebar from './components/Sidebar';
 import NotificationBell from './components/NotificationBell';
 import TopBar from './components/TopBar';
@@ -44,7 +45,7 @@ const DashboardLayout = ({ children }) => (
     <Sidebar />
     <TopBar />
     <NotificationBell />
-    <main className="flex-1 mr-64 p-8 pt-24 flex flex-col">
+    <main className="flex-1 mr-0 sm:mr-64 p-4 sm:p-8 pt-24 flex flex-col">
       <div className="flex-1">{children}</div>
       <Footer />
     </main>
@@ -73,6 +74,7 @@ function App() {
                 <Route path="/department-manage" element={wrap(DepartmentManagePage)} />
                 <Route path="/settings" element={wrap(SettingsPage)} />
                 <Route path="/change-password" element={wrap(ChangePasswordPage)} />
+                <Route path="/submit-leave" element={wrap(AdminSubmitLeavePage)} />
                 <Route path="/notifications" element={wrap(NotificationsPage)} />
                 <Route path="/" element={<Navigate to="/dashboard" replace />} />
               </Routes>

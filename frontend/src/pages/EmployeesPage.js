@@ -236,7 +236,9 @@ const EmployeesPage = () => {
                         <SelectTrigger data-testid="employee-role-select"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="موظف">موظف</SelectItem>
+                          <SelectItem value="إدارية_شعبة">إدارية شعبة</SelectItem>
                           <SelectItem value="رئيس_شعبة">رئيس شعبة</SelectItem>
+                          <SelectItem value="إدارية_قسم">إدارية قسم</SelectItem>
                           <SelectItem value="رئيس_قسم">رئيس قسم</SelectItem>
                           <SelectItem value="إدارة_عليا">إدارة عليا</SelectItem>
                           <SelectItem value="مدير_نظام">مدير نظام</SelectItem>
@@ -434,7 +436,9 @@ const EmployeesPage = () => {
                     <SelectTrigger data-testid="edit-employee-role-select"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="موظف">موظف</SelectItem>
+                      <SelectItem value="إدارية_شعبة">إدارية شعبة</SelectItem>
                       <SelectItem value="رئيس_شعبة">رئيس شعبة</SelectItem>
+                      <SelectItem value="إدارية_قسم">إدارية قسم</SelectItem>
                       <SelectItem value="رئيس_قسم">رئيس قسم</SelectItem>
                       <SelectItem value="إدارة_عليا">إدارة عليا</SelectItem>
                       <SelectItem value="مدير_نظام">مدير نظام</SelectItem>

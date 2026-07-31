@@ -1,0 +1,59 @@
+{
+  "short_name": "إجازات GCAAN",
+  "name": "نظام إدارة الإجازات والزمنية - الشركة العامة لإدارة المطارات والملاحة الجوية",
+  "description": "نظام متكامل لإدارة إجازات وحضور الموظفين",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1220",
+  "theme_color": "#005B96",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "favicon.ico",
+      "sizes": "32x32 48x48 64x64",
+      "type": "image/x-icon"
+    },
+    {
+      "src": "logo192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "logo512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "maskable-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "لوحة التحكم",
+      "short_name": "الرئيسية",
+      "url": "/dashboard",
+      "icons": [{ "src": "logo192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "طلب مغادرة مبكرة",
+      "short_name": "المغادرة",
+      "url": "/attendance",
+      "icons": [{ "src": "logo192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "الإجازات",
+      "short_name": "إجازات",
+      "url": "/leave-requests",
+      "icons": [{ "src": "logo192.png", "sizes": "192x192" }]
+    }
+  ]
+}

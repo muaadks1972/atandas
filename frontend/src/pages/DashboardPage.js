@@ -2,16 +2,19 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../api/axios';
 import KPICard from '../components/KPICard';
-import { Users, UserCheck, Clock, CheckCircle, XCircle } from 'lucide-react';
+import { Users, UserCheck, Clock, CheckCircle, XCircle, History, Minus } from 'lucide-react';
 import { toast } from 'sonner';
 
 const DashboardPage = () => {
   const { user } = useAuth();
   const [kpis, setKpis] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [history, setHistory] = useState(null);
 
   useEffect(() => {
     fetchKPIs();
+    if (user?.role === 'موظف') fetchHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchKPIs = async () => {
@@ -23,6 +26,13 @@ const DashboardPage = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const fetchHistory = async () => {
+    try {
+      const res = await api.get('/leave-requests/balance-history');
+      setHistory(res.data);
+    } catch (e) { /* silent */ }
   };
 
   if (loading) {
@@ -70,6 +80,46 @@ const DashboardPage = () => {
               </p>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Balance History - Employee Only */}
+      {user?.role === 'موظف' && history && (
+        <div className="glass-card p-6" data-testid="balance-history-card">
+          <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+            <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 font-heading flex items-center gap-2">
+              <History className="text-primary" size={22} /> سجل الخصومات ({history.year})
+            </h2>
+            <div className="flex gap-3">
+              <span className="px-3 py-1 rounded-full bg-red-100 text-red-700 text-sm font-semibold" data-testid="history-total-deducted">
+                إجمالي الأيام المخصومة: {history.total_deducted}
+              </span>
+              <span className="px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-semibold" data-testid="history-current-balance">
+                الرصيد الحالي: {history.current_balance} يوم
+              </span>
+            </div>
+          </div>
+          {history.events.length === 0 ? (
+            <p className="text-slate-500 text-center py-6">لا توجد خصومات هذا العام</p>
+          ) : (
+            <div className="space-y-2 max-h-[280px] overflow-y-auto pe-2">
+              {history.events.map((e, idx) => (
+                <div key={idx} className="flex items-start gap-3 bg-white/60 dark:bg-slate-800/40 border border-white/60 dark:border-slate-700 rounded-2xl p-3" data-testid={`history-event-${idx}`}>
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${e.type === 'early_departure' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
+                    <Minus size={16} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-slate-900 dark:text-slate-100 text-sm">{e.reason}</p>
+                    {e.detail && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{e.detail}</p>}
+                    <p className="text-xs text-slate-400 mt-1">{e.date}</p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-red-100 text-red-700 text-xs font-bold flex-shrink-0">
+                    -{e.days_deducted} يوم
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

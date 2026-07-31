@@ -12,6 +12,9 @@ from routes import auth_routes, leave_routes, employee_routes, dashboard_routes,
 from auth import get_password_hash
 from models import User, UserRole, WorkType
 import uuid
+import json
+import asyncio
+from datetime import datetime, timezone
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -22,6 +25,65 @@ db = client[os.environ['DB_NAME']]
 
 UPLOAD_DIR = Path("/app/uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
+
+BACKUP_DIR = Path("/app/backups")
+BACKUP_DIR.mkdir(exist_ok=True)
+
+BACKUP_COLLECTIONS = [
+    "users", "departments", "sections", "leave_requests", "attendance",
+    "notifications", "audit_logs", "settings", "early_departure_state",
+]
+
+
+async def ensure_indexes():
+    """Create indexes for fast search & reporting. All idempotent."""
+    try:
+        await db.users.create_index("username", unique=True, sparse=True)
+        await db.users.create_index("employee_number", unique=True, sparse=True)
+        await db.users.create_index("department_id")
+        await db.users.create_index("section_id")
+        await db.leave_requests.create_index([("employee_id", 1), ("status", 1)])
+        await db.leave_requests.create_index([("leave_type", 1), ("start_date", 1)])
+        await db.leave_requests.create_index("start_date")
+        await db.notifications.create_index([("user_id", 1), ("read", 1)])
+        await db.audit_logs.create_index([("created_at", -1)])
+        await db.early_departure_state.create_index("key", unique=True)
+        await db.departments.create_index("id", unique=True)
+        await db.sections.create_index("id", unique=True)
+        logging.info("MongoDB indexes ensured")
+    except Exception as e:
+        logging.warning(f"Index creation warning: {e}")
+
+
+async def perform_auto_backup():
+    """Write a full JSON backup to /app/backups. Keeps the most recent 14 files."""
+    try:
+        bundle = {"created_at": datetime.now(timezone.utc).isoformat(), "collections": {}}
+        for coll in BACKUP_COLLECTIONS:
+            docs = await db[coll].find({}, {"_id": 0}).to_list(None)
+            bundle["collections"][coll] = docs
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        path = BACKUP_DIR / f"auto_backup_{stamp}.json"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(bundle, f, ensure_ascii=False, default=str)
+        # Prune old backups (keep 14 most recent)
+        files = sorted(BACKUP_DIR.glob("auto_backup_*.json"))
+        for old in files[:-14]:
+            try:
+                old.unlink()
+            except Exception:
+                pass
+        logging.info(f"Auto-backup saved: {path.name}")
+    except Exception as e:
+        logging.warning(f"Auto-backup failed: {e}")
+
+
+async def auto_backup_loop():
+    # First backup 60s after startup, then every 24h
+    await asyncio.sleep(60)
+    while True:
+        await perform_auto_backup()
+        await asyncio.sleep(24 * 60 * 60)
 
 async def seed_admin():
     existing = await db.users.find_one({"username": "admin"}, {"_id": 0})
@@ -45,7 +107,11 @@ async def seed_admin():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await seed_admin()
+    await ensure_indexes()
+    # Kick off auto-backup task (runs forever until shutdown)
+    backup_task = asyncio.create_task(auto_backup_loop())
     yield
+    backup_task.cancel()
     client.close()
 
 app = FastAPI(lifespan=lifespan)

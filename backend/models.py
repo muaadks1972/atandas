@@ -5,7 +5,9 @@ from enum import Enum
 
 class UserRole(str, Enum):
     EMPLOYEE = "موظف"
+    SECTION_ADMIN = "إدارية_شعبة"
     SECTION_MANAGER = "رئيس_شعبة"
+    DEPARTMENT_ADMIN = "إدارية_قسم"
     DEPARTMENT_MANAGER = "رئيس_قسم"
     SENIOR_MANAGEMENT = "إدارة_عليا"
     ADMIN = "مدير_نظام"

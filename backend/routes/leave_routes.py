@@ -130,6 +130,116 @@ async def early_departure_summary(request: Request, month: Optional[str] = None)
         "hours_until_next_day": hours_until_next_day,
     }
 
+
+# --- Admin-office submit-for-employees ---
+SUBMIT_FOR_ROLES = (
+    UserRole.SECTION_ADMIN,
+    UserRole.DEPARTMENT_ADMIN,
+    UserRole.SENIOR_MANAGEMENT,
+    UserRole.ADMIN,
+)
+
+
+class SubmitForRequest(BaseModel):
+    employee_ids: list
+    leave_type: str
+    start_date: str
+    end_date: str
+    days_count: int
+    hours: Optional[float] = None
+    reason: Optional[str] = None
+    order_number: Optional[str] = None
+    destination: Optional[str] = None
+
+
+@router.post("/submit-for")
+async def submit_leave_for_employees(data: SubmitForRequest, request: Request):
+    """Admin-office endpoint (section/department admin offices) — submits a PENDING
+    leave request on behalf of one or many employees. Routed to the DEPARTMENT MANAGER
+    for approval (section-manager stage is skipped).
+    """
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role not in SUBMIT_FOR_ROLES:
+        raise HTTPException(status_code=403, detail="هذه العملية متاحة للمكاتب الإدارية فقط")
+
+    if not data.employee_ids:
+        raise HTTPException(status_code=400, detail="اختر موظفاً واحداً على الأقل")
+
+    hours_value = None
+    if data.leave_type == EARLY_DEPARTURE_TYPE:
+        if data.hours is None or data.hours <= 0 or data.hours > 8:
+            raise HTTPException(status_code=400, detail="عدد ساعات المغادرة المبكرة يجب أن يكون بين 0.5 و 8")
+        hours_value = float(data.hours)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    created_ids = []
+    failed = []
+
+    for emp_id in data.employee_ids:
+        try:
+            employee = await db.users.find_one({"id": emp_id}, {"_id": 0})
+            if not employee:
+                failed.append({"employee_id": emp_id, "detail": "الموظف غير موجود"})
+                continue
+
+            leave_request_id = str(uuid.uuid4())
+            leave_request = {
+                "id": leave_request_id,
+                "employee_id": emp_id,
+                "leave_type": data.leave_type,
+                "start_date": data.start_date,
+                "end_date": data.end_date,
+                "days_count": data.days_count,
+                "hours": hours_value,
+                "reason": data.reason,
+                "order_number": data.order_number,
+                "destination": data.destination,
+                "attachment_url": None,
+                "status": LeaveStatus.PENDING.value,
+                "approved_by": None,
+                "rejection_reason": None,
+                "created_at": now_iso,
+                "updated_at": now_iso,
+                "submitted_by": user.id,
+                "submitted_by_role": user.role.value,
+                "routing": "department_manager",  # skip section-manager stage
+            }
+            await db.leave_requests.insert_one(leave_request)
+            created_ids.append(leave_request_id)
+
+            # Notify the employee
+            await create_notification(
+                db, emp_id, "طلب_مقدم_بالنيابة",
+                f"قدّم مكتب {user.role.value.replace('_', ' ')} طلب إجازة نيابةً عنك: {data.leave_type} من {data.start_date} إلى {data.end_date}"
+            )
+
+            # Notify the department manager(s) of the employee's department (if known)
+            if employee.get("department_id"):
+                dept_mgrs = await db.users.find(
+                    {"role": UserRole.DEPARTMENT_MANAGER.value, "department_id": employee["department_id"]},
+                    {"_id": 0, "id": 1}
+                ).to_list(None)
+                for m in dept_mgrs:
+                    await create_notification(
+                        db, m["id"], "طلب_للمراجعة",
+                        f"طلب إجازة بحاجة لمراجعتك من {user.full_name}: {employee['full_name']} - {data.days_count} يوم"
+                    )
+        except Exception as e:
+            failed.append({"employee_id": emp_id, "detail": str(e)})
+
+    await log_audit(
+        db, user.id, "تقديم_إجازة_بالنيابة",
+        f"تقديم {len(created_ids)} طلب إجازة لموظفين (نوع: {data.leave_type})",
+        request
+    )
+    return {
+        "message": f"تم تقديم {len(created_ids)} من {len(data.employee_ids)} طلب",
+        "created_ids": created_ids,
+        "failed": failed,
+    }
+
+
 @router.post("", response_model=LeaveRequestResponse)
 async def create_leave_request(
     request: Request,
@@ -597,3 +707,115 @@ async def create_on_behalf(data: OnBehalfLeaveRequest, request: Request):
     await log_audit(db, user.id, "إضافة_إجازة_نيابة", f"إضافة إجازة نيابة عن الموظف {employee['full_name']}", request)
     
     return {"message": "تم إضافة الإجازة نيابة عن الموظف بنجاح", "request_id": leave_request_id}
+
+
+
+class BulkApprovalRequest(BaseModel):
+    request_ids: list
+    approved: bool
+    rejection_reason: Optional[str] = None
+
+
+@router.post("/bulk-approve")
+async def bulk_approve_or_reject(data: BulkApprovalRequest, request: Request):
+    """Approve or reject multiple leave requests in one shot.
+    Iterates each id through the same logic as the single approve endpoint,
+    collecting per-item success/error so the UI can show a summary."""
+    db = request.state.db
+    user = await get_current_user(request)
+    if user.role == UserRole.EMPLOYEE:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+
+    if not data.request_ids:
+        raise HTTPException(status_code=400, detail="لا توجد طلبات")
+    if not data.approved and not (data.rejection_reason or "").strip():
+        raise HTTPException(status_code=400, detail="سبب الرفض مطلوب")
+
+    results = {"success": [], "failed": []}
+    single_body = ApprovalRequest(approved=data.approved, rejection_reason=data.rejection_reason)
+    for rid in data.request_ids:
+        try:
+            res = await approve_or_reject_request(rid, single_body, request)
+            results["success"].append({"id": rid, "status": res.get("status")})
+        except HTTPException as e:
+            results["failed"].append({"id": rid, "detail": e.detail})
+        except Exception as e:
+            results["failed"].append({"id": rid, "detail": str(e)})
+    return {
+        "message": f"تمت معالجة {len(results['success'])} من {len(data.request_ids)} طلب",
+        "results": results,
+    }
+
+
+@router.get("/balance-history")
+async def balance_history(request: Request, year: Optional[int] = None):
+    """Return current user's balance-affecting events for a year.
+    Derived from: approved leave_requests (that deduct from balance) + early-departure
+    monthly deductions from db.early_departure_state.
+    """
+    db = request.state.db
+    user = await get_current_user(request)
+    yr = year or datetime.now(timezone.utc).year
+    year_prefix = f"{yr}-"
+
+    # Read leave types config to know which types deduct
+    settings = await db.settings.find_one({"id": "app_settings"}, {"_id": 0}) or {}
+    leave_types = settings.get("leave_types", [])
+    deducts_map = {t.get("name"): t.get("deducts_from_balance", True) for t in leave_types}
+
+    events = []
+
+    # Approved regular leave requests that deducted from balance (skip early departure)
+    async for r in db.leave_requests.find(
+        {
+            "employee_id": user.id,
+            "status": LeaveStatus.APPROVED_FINAL.value,
+            "start_date": {"$regex": f"^{year_prefix}"},
+        },
+        {"_id": 0}
+    ):
+        ltype = r.get("leave_type")
+        if ltype == EARLY_DEPARTURE_TYPE:
+            continue
+        deducts = deducts_map.get(ltype, True)
+        if not deducts:
+            continue
+        days = int(r.get("days_count") or 0)
+        if days <= 0:
+            continue
+        events.append({
+            "date": r.get("start_date"),
+            "type": "leave",
+            "leave_type": ltype,
+            "days_deducted": days,
+            "reason": f"إجازة معتمدة: {ltype.replace('_', ' ')} ({r.get('start_date')} → {r.get('end_date')})",
+            "detail": r.get("reason") or "",
+        })
+
+    # Early-departure monthly deductions
+    async for s in db.early_departure_state.find(
+        {"employee_id": user.id, "ym": {"$regex": f"^{year_prefix}"}},
+        {"_id": 0}
+    ):
+        days = int(s.get("deducted_days") or 0)
+        if days <= 0:
+            continue
+        events.append({
+            "date": f"{s.get('ym')}-01",
+            "type": "early_departure",
+            "leave_type": "مغادرة_مبكرة",
+            "days_deducted": days,
+            "reason": f"خصم شهر {s.get('ym')}: {round(s.get('last_total_hours', 0), 2)} ساعة مغادرة مبكرة",
+            "detail": f"القاعدة المطبقة: كل {s.get('hours_per_day', 7)} ساعات = يوم",
+        })
+
+    events.sort(key=lambda e: e["date"], reverse=True)
+    total = sum(e["days_deducted"] for e in events)
+    fresh = await db.users.find_one({"id": user.id}, {"_id": 0, "leave_balances": 1})
+    current_balance = (fresh.get("leave_balances") or {}).get("annual", 0) if fresh else 0
+    return {
+        "year": yr,
+        "total_deducted": total,
+        "current_balance": current_balance,
+        "events": events,
+    }

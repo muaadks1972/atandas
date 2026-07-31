@@ -2,8 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../api/axios';
 import { toast } from 'sonner';
-import { CheckCircle, XCircle, Clock, FileText, Printer } from 'lucide-react';
+import { CheckCircle, XCircle, Clock, FileText, Printer, CheckSquare, Square } from 'lucide-react';
 import PrintLeaveVoucher from '../components/PrintLeaveVoucher';
+import { playApprovalSound, playRejectionSound } from '../utils/audio';
 import {
   Dialog,
   DialogContent,
@@ -23,6 +24,10 @@ const LeaveRequestsPage = () => {
   const [rejectionReason, setRejectionReason] = useState('');
   const [showRejectDialog, setShowRejectDialog] = useState(false);
   const [printRequest, setPrintRequest] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [showBulkReject, setShowBulkReject] = useState(false);
+  const [bulkRejectReason, setBulkRejectReason] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   useEffect(() => {
     fetchRequests();
@@ -44,6 +49,7 @@ const LeaveRequestsPage = () => {
       await api.post(`/leave-requests/${requestId}/approve`, {
         approved: true
       });
+      playApprovalSound();
       toast.success('تمت الموافقة على الطلب');
       fetchRequests();
     } catch (error) {
@@ -62,6 +68,7 @@ const LeaveRequestsPage = () => {
         approved: false,
         rejection_reason: rejectionReason
       });
+      playRejectionSound();
       toast.success('تم رفض الطلب');
       setShowRejectDialog(false);
       setRejectionReason('');
@@ -93,6 +100,51 @@ const LeaveRequestsPage = () => {
 
   const canApprove = user?.role !== 'موظف';
 
+  const pendingRequests = requests.filter(r => r.status === 'قيد_الانتظار');
+  const allPendingIds = pendingRequests.map(r => r.id);
+  const allSelected = allPendingIds.length > 0 && allPendingIds.every(id => selectedIds.includes(id));
+
+  const toggleSelect = (id) => {
+    setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
+  const toggleAll = () => {
+    setSelectedIds(allSelected ? [] : allPendingIds);
+  };
+
+  const bulkApprove = async () => {
+    if (!selectedIds.length) return;
+    if (!window.confirm(`تأكيد الموافقة على ${selectedIds.length} طلب؟`)) return;
+    setBulkBusy(true);
+    try {
+      const res = await api.post('/leave-requests/bulk-approve', { request_ids: selectedIds, approved: true });
+      const ok = res.data.results.success.length;
+      const fail = res.data.results.failed.length;
+      if (ok > 0) playApprovalSound();
+      toast.success(`تمت الموافقة على ${ok} طلب${fail ? ` (فشل ${fail})` : ''}`);
+      setSelectedIds([]);
+      fetchRequests();
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'فشل الموافقة الجماعية');
+    } finally { setBulkBusy(false); }
+  };
+
+  const bulkReject = async () => {
+    if (!bulkRejectReason.trim()) { toast.error('سبب الرفض مطلوب'); return; }
+    setBulkBusy(true);
+    try {
+      const res = await api.post('/leave-requests/bulk-approve', { request_ids: selectedIds, approved: false, rejection_reason: bulkRejectReason });
+      const ok = res.data.results.success.length;
+      const fail = res.data.results.failed.length;
+      toast.success(`تم رفض ${ok} طلب${fail ? ` (فشل ${fail})` : ''}`);
+      setSelectedIds([]);
+      setBulkRejectReason('');
+      setShowBulkReject(false);
+      fetchRequests();
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'فشل الرفض الجماعي');
+    } finally { setBulkBusy(false); }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -110,6 +162,25 @@ const LeaveRequestsPage = () => {
         <h1 className="text-3xl font-bold text-slate-900 font-heading mb-2">طلبات الإجازات</h1>
         <p className="text-slate-600">عرض وإدارة طلبات الإجازات</p>
       </div>
+
+      {canApprove && pendingRequests.length > 0 && (
+        <div className="glass-card p-4 flex items-center gap-3 flex-wrap" data-testid="bulk-actions-bar">
+          <button onClick={toggleAll} className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-white/60 border border-white/60 hover:bg-white transition text-sm font-semibold" data-testid="select-all-toggle">
+            {allSelected ? <CheckSquare className="text-primary" size={18} /> : <Square className="text-slate-500" size={18} />}
+            <span>{allSelected ? 'إلغاء تحديد الكل' : 'تحديد جميع الطلبات المعلقة'}</span>
+          </button>
+          <span className="text-sm text-slate-600" data-testid="bulk-selected-count">
+            المحدد: <strong className="text-primary">{selectedIds.length}</strong> من {pendingRequests.length}
+          </span>
+          <div className="flex-1" />
+          <Button onClick={bulkApprove} disabled={!selectedIds.length || bulkBusy} className="bg-success hover:bg-success/90 text-white" data-testid="bulk-approve-button">
+            <CheckCircle className="me-2" size={16} /> موافقة جماعية ({selectedIds.length})
+          </Button>
+          <Button onClick={() => setShowBulkReject(true)} disabled={!selectedIds.length || bulkBusy} variant="outline" className="border-danger text-danger hover:bg-danger/10" data-testid="bulk-reject-button">
+            <XCircle className="me-2" size={16} /> رفض جماعي ({selectedIds.length})
+          </Button>
+        </div>
+      )}
 
       <div className="glass-card p-6">
         {requests.length === 0 ? (
@@ -221,6 +292,25 @@ const LeaveRequestsPage = () => {
       </div>
 
       <PrintLeaveVoucher request={printRequest} open={!!printRequest} onClose={() => setPrintRequest(null)} />
+
+      {/* Bulk Reject Dialog */}
+      <Dialog open={showBulkReject} onOpenChange={setShowBulkReject}>
+        <DialogContent className="glass-card-dense" data-testid="bulk-reject-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-heading">رفض جماعي لـ {selectedIds.length} طلب</DialogTitle>
+            <DialogDescription>سيُطبَّق نفس السبب على جميع الطلبات المحددة</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <Textarea value={bulkRejectReason} onChange={(e) => setBulkRejectReason(e.target.value)} placeholder="أدخل سبب الرفض..." className="min-h-[100px]" data-testid="bulk-reject-reason-input" />
+            <div className="flex gap-3 justify-end">
+              <Button variant="outline" onClick={() => { setShowBulkReject(false); setBulkRejectReason(''); }}>إلغاء</Button>
+              <Button onClick={bulkReject} disabled={bulkBusy} className="bg-danger hover:bg-danger/90 text-white" data-testid="confirm-bulk-reject-button">
+                {bulkBusy ? 'جاري...' : `تأكيد رفض ${selectedIds.length} طلب`}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Reject Dialog */}
       <Dialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>
