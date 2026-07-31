@@ -175,6 +175,7 @@ class LeaveRequestResponse(BaseModel):
     submitted_by: Optional[str] = None
     submitted_by_name: Optional[str] = None
     submitted_by_role: Optional[str] = None
+    approvals: Optional[list] = None
     created_at: datetime
     updated_at: datetime
 

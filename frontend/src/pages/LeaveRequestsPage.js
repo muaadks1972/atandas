@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../api/axios';
 import { toast } from 'sonner';
-import { CheckCircle, XCircle, Clock, FileText, Printer, CheckSquare, Square } from 'lucide-react';
+import { CheckCircle, XCircle, Clock, FileText, Printer, CheckSquare, Square, Send, GitBranch } from 'lucide-react';
 import PrintLeaveVoucher from '../components/PrintLeaveVoucher';
 import { playApprovalSound, playRejectionSound } from '../utils/audio';
 import {
@@ -229,13 +229,67 @@ const LeaveRequestsPage = () => {
                   </div>
                   <div>
                     <p className="text-xs text-slate-500 mb-1">عدد الأيام</p>
-                    <p className="font-semibold text-slate-800">{request.days_count} يوم</p>
+                    <p className="font-semibold text-slate-800">
+                      {request.days_count} يوم {request.hours ? `+ ${request.hours} ساعة` : ''}
+                    </p>
                   </div>
                   <div>
                     <p className="text-xs text-slate-500 mb-1">🕐 وقت التقديم الفعلي</p>
                     <p className="font-semibold text-primary text-sm" data-testid={`submitted-at-${request.id}`}>
                       {new Date(request.created_at).toLocaleString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                     </p>
+                  </div>
+                </div>
+
+                {/* Approval Timeline */}
+                <div className="mb-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 p-4" data-testid={`timeline-${request.id}`}>
+                  <p className="font-semibold text-slate-700 dark:text-slate-200 text-sm mb-3 flex items-center gap-2">
+                    <GitBranch className="text-primary" size={16} /> مسار الطلب الزمني
+                  </p>
+                  <div className="relative ps-6 space-y-3 border-r-2 border-dashed border-slate-300 dark:border-slate-700 me-2">
+                    {/* Creation event (always shown) */}
+                    <div className="relative">
+                      <span className="absolute -right-[26px] top-1 w-4 h-4 rounded-full bg-primary ring-4 ring-white dark:ring-slate-800" />
+                      <p className="text-xs text-slate-500">
+                        {new Date(request.created_at).toLocaleString('ar-EG', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1">
+                        <Send size={14} className="text-primary" />
+                        {request.submitted_by_role
+                          ? <>قُدِّم بواسطة <strong>{request.submitted_by_name || 'المكتب الإداري'}</strong> ({String(request.submitted_by_role).replace('_', ' ')}) نيابةً عن {request.employee_name}</>
+                          : <>قُدِّم الطلب بواسطة <strong>{request.employee_name}</strong></>}
+                      </p>
+                    </div>
+                    {/* Approvals events */}
+                    {(request.approvals || []).map((ap, idx) => {
+                      const isReject = ap.action === 'reject';
+                      const isCancel = ap.action === 'cancel';
+                      const color = isReject ? 'bg-danger' : isCancel ? 'bg-slate-500' : 'bg-success';
+                      const Icon = isReject ? XCircle : isCancel ? Clock : CheckCircle;
+                      const iconColor = isReject ? 'text-danger' : isCancel ? 'text-slate-500' : 'text-success';
+                      const label = isReject ? 'رفض الطلب' : isCancel ? 'قطع الطلب' : `موافقة (${(ap.new_status || '').replace('_', ' ')})`;
+                      return (
+                        <div key={idx} className="relative" data-testid={`timeline-event-${request.id}-${idx}`}>
+                          <span className={`absolute -right-[26px] top-1 w-4 h-4 rounded-full ${color} ring-4 ring-white dark:ring-slate-800`} />
+                          <p className="text-xs text-slate-500">
+                            {ap.at ? new Date(ap.at).toLocaleString('ar-EG', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}
+                          </p>
+                          <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-1">
+                            <Icon size={14} className={iconColor} />
+                            {label} — <strong>{ap.by_name}</strong> ({(ap.role || '').replace('_', ' ')})
+                          </p>
+                          {ap.note && <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">ملاحظة: {ap.note}</p>}
+                        </div>
+                      );
+                    })}
+                    {/* Pending hint */}
+                    {request.status === 'قيد_الانتظار' && (
+                      <div className="relative">
+                        <span className="absolute -right-[26px] top-1 w-4 h-4 rounded-full bg-warning animate-pulse ring-4 ring-white dark:ring-slate-800" />
+                        <p className="text-xs text-slate-500">قيد الانتظار</p>
+                        <p className="text-sm text-warning font-semibold">بانتظار مراجعة رئيس القسم / المدير المسؤول</p>
+                      </div>
+                    )}
                   </div>
                 </div>
 

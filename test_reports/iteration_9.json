@@ -1,0 +1,34 @@
+{
+  "summary": "Re-tested the Timeline feature end-to-end after seeding قسم QA + qa_mgr/qa_adm/qa_emp users. Timeline JSX (data-testid='timeline-<id>'), submitted-by chip, approve+reject event rendering, status transitions, PWA manifest/sw all VERIFIED working. Previous iteration_8 false-negative confirmed — Timeline IS implemented and rendered in the DOM. However, the UI flow for qa_adm to submit-for an employee is BLOCKED because AdminSubmitLeavePage fetches /api/employees which returns 403 for role إدارية_قسم (only ADMIN and SENIOR_MANAGEMENT allowed). Workaround: submit-for was executed directly via API. This is a real bug to fix in main agent scope.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/employees", "issue": "Returns 403 for إدارية_قسم and إدارية_شعبة roles even though AdminSubmitLeavePage (which is meant for these roles per Sidebar + backend SUBMIT_FOR_ROLES) needs the employee list. Result: page loads with an empty employees list and user cannot select anyone to submit leave for. Endpoint currently only allows [ADMIN, SENIOR_MANAGEMENT] in /app/backend/routes/employee_routes.py line 95.", "priority": "HIGH"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "qa_adm submit-for via UI", "issue": "AdminSubmitLeavePage shows empty employee list because GET /api/employees returns 403 for إدارية_قسم — user cannot submit leave through the UI even though the backend /api/leave-requests/submit-for endpoint accepts DEPARTMENT_ADMIN.", "affected_selectors": ["employee-row-*", "submit-leave-button"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/tests/seed_qa.py", "/app/tests/create_requests.py"],
+  "action_items": [
+    "Fix /api/employees authorization to also permit إدارية_قسم and إدارية_شعبة roles (probably scoped to their own department/section) so AdminSubmitLeavePage works end-to-end.",
+    "Alternatively, add a dedicated endpoint like GET /api/employees/my-scope that returns employees within the caller's department/section for admin-office roles."
+  ],
+  "critical_code_review_comments": [
+    "employee_routes.py get_employees uses hard role check without department scoping — either broaden the allow-list or introduce a scoped list endpoint.",
+    "LeaveRequestsPage.js is 424 lines; still under 700 but consider extracting the Timeline block into a component for reuse (my-leaves page, etc.).",
+    "AdminSubmitLeavePage silently swallows the 403 with .catch(() => ({ data: [] })), which hides the auth failure from users. Show a toast on non-2xx to aid debugging."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend-only run)", "frontend": "95%"},
+  "test_credentials": "admin/Admin@123 (system) ; qa_mgr/Pass@123 ; qa_adm/Pass@123 ; qa_emp/Pass@123 (created in قسم QA, all set in this iteration).",
+  "seed_data_creation": "Created dept 'قسم QA' + users qa_mgr (رئيس_قسم), qa_adm (إدارية_قسم), qa_emp (موظف, balance=30, direct_manager=qa_mgr). Two leave requests created via API: (a) qa_adm→qa_emp 2026-10-05 approved by qa_mgr; (b) qa_emp self 2026-10-07 rejected with reason 'سبب اختبار'. Requests remain in DB for main agent inspection.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Timeline feature is fully working in the DOM. Verified: (1) data-testid='timeline-<id>' renders with 'مسار الطلب الزمني' + GitBranch icon; (2) submitted-by chip shows 'قُدِّم بواسطة: مكتب إدارية قسم (إدارية قسم QA)' when submitted-for; (3) first timeline event says 'قُدِّم بواسطة إدارية قسم QA (إدارية قسم) نيابةً عن موظف QA' for submit-for, or 'قُدِّم الطلب بواسطة موظف QA' for self; (4) pending pulsing warning label 'بانتظار مراجعة رئيس القسم / المدير المسؤول' present while status=قيد_الانتظار; (5) after approve, timeline-event-<id>-0 shows 'موافقة (موافقة نهائية) — رئيس قسم QA (رئيس قسم)' and status→موافقة_نهائية; (6) after reject via reject dialog, event shows 'رفض الطلب — رئيس قسم QA (رئيس قسم)' + 'ملاحظة: سبب اختبار' and status→مرفوض; (7) manifest.json=200, sw.js=200; no console errors observed. Only remaining blocker is /api/employees 403 for department admin.",
+  "rca of the issue": "iteration_8 false-negative RCA: previous agent inspected an outdated bundle instead of the live rendered DOM. On a fresh load with playwright the Timeline elements are present and functional. AdminSubmitLeavePage UI blocker RCA: employee_routes.py line 95 restricts GET /api/employees to [ADMIN, SENIOR_MANAGEMENT]; AdminSubmitLeavePage.js line 41 fetches /employees for all users who reach the page. Fix: allow DEPARTMENT_ADMIN + SECTION_ADMIN (scoped) OR create a scoped endpoint."
+}

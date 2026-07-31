@@ -426,6 +426,7 @@ async def get_leave_requests(
             submitted_by=req.get("submitted_by"),
             submitted_by_name=submitted_by_name,
             submitted_by_role=req.get("submitted_by_role"),
+            approvals=req.get("approvals") or [],
             approved_by=req.get("approved_by"),
             approver_name=approver_name,
             rejection_reason=req.get("rejection_reason"),
@@ -540,6 +541,17 @@ async def approve_or_reject_request(
                 "approved_by": user.id,
                 "rejection_reason": approval_data.rejection_reason,
                 "updated_at": datetime.now(timezone.utc).isoformat()
+            },
+            "$push": {
+                "approvals": {
+                    "by": user.id,
+                    "by_name": user.full_name,
+                    "role": user.role.value,
+                    "action": "approve" if approval_data.approved else "reject",
+                    "new_status": new_status,
+                    "note": approval_data.rejection_reason,
+                    "at": datetime.now(timezone.utc).isoformat(),
+                }
             }
         }
     )
@@ -639,11 +651,24 @@ async def cancel_leave(request_id: str, data: CancelRequest, request: Request):
     
     await db.leave_requests.update_one(
         {"id": request_id},
-        {"$set": {
-            "status": LeaveStatus.CANCELLED.value,
-            "rejection_reason": f"قطع بواسطة الموظف: {data.reason or 'العودة المبكرة'}",
-            "updated_at": datetime.now(timezone.utc).isoformat()
-        }}
+        {
+            "$set": {
+                "status": LeaveStatus.CANCELLED.value,
+                "rejection_reason": f"قطع بواسطة الموظف: {data.reason or 'العودة المبكرة'}",
+                "updated_at": datetime.now(timezone.utc).isoformat()
+            },
+            "$push": {
+                "approvals": {
+                    "by": user.id,
+                    "by_name": user.full_name,
+                    "role": user.role.value,
+                    "action": "cancel",
+                    "new_status": LeaveStatus.CANCELLED.value,
+                    "note": data.reason,
+                    "at": datetime.now(timezone.utc).isoformat(),
+                }
+            }
+        }
     )
     await log_audit(db, user.id, "قطع_إجازة", f"قطع طلب {request_id}", request)
 
