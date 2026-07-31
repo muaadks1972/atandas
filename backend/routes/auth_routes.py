@@ -25,7 +25,8 @@ async def get_current_user(request: Request) -> User:
 
 def _user_response(user: User) -> UserResponse:
     return UserResponse(
-        id=user.id, full_name=user.full_name, employee_number=user.employee_number, email=user.email,
+        id=user.id, full_name=user.full_name, employee_number=user.employee_number,
+        username=user.username, email=user.email,
         role=user.role, department_id=user.department_id, section_id=user.section_id,
         direct_manager_id=user.direct_manager_id, work_type=user.work_type,
         leave_balances=user.leave_balances,
@@ -37,21 +38,21 @@ def _user_response(user: User) -> UserResponse:
 @router.post("/login", response_model=LoginResponse)
 async def login(login_data: LoginRequest, request: Request):
     db = request.state.db
-    user_doc = await db.users.find_one({"email": login_data.email}, {"_id": 0})
+    # Accept username; for backward-compat also match if user typed their old email
+    query = {"$or": [{"username": login_data.username}, {"email": login_data.username}]}
+    user_doc = await db.users.find_one(query, {"_id": 0})
     if not user_doc:
-        await log_audit(db, None, "محاولة_تسجيل_دخول_فاشلة", f"البريد: {login_data.email}", request)
-        raise HTTPException(status_code=401, detail="البريد الإلكتروني أو كلمة المرور غير صحيحة")
+        await log_audit(db, None, "محاولة_تسجيل_دخول_فاشلة", f"المستخدم: {login_data.username}", request)
+        raise HTTPException(status_code=401, detail="اسم المستخدم أو كلمة المرور غير صحيحة")
     user = User(**user_doc)
     if not verify_password(login_data.password, user.password_hash):
         await log_audit(db, user.id, "محاولة_تسجيل_دخول_فاشلة", "كلمة مرور خاطئة", request)
-        raise HTTPException(status_code=401, detail="البريد الإلكتروني أو كلمة المرور غير صحيحة")
+        raise HTTPException(status_code=401, detail="اسم المستخدم أو كلمة المرور غير صحيحة")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="الحساب غير نشط")
 
-    # Auto-credit monthly balance on login
     from utils import ensure_monthly_credit
     await ensure_monthly_credit(db, user.id)
-    # Reload user to reflect credit
     user_doc = await db.users.find_one({"id": user.id}, {"_id": 0})
     user = User(**user_doc)
 

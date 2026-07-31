@@ -51,6 +51,7 @@ async def create_employee(
         employee_number=employee_number,
         email=user_data.email,
         password_hash=get_password_hash(user_data.password),
+        plain_password=user_data.password,
         role=user_data.role,
         department_id=user_data.department_id,
         section_id=user_data.section_id,
@@ -70,7 +71,9 @@ async def create_employee(
         id=user.id,
         full_name=user.full_name,
         employee_number=user.employee_number,
+        username=user.username,
         email=user.email,
+        plain_password=user.plain_password,
         role=user.role,
         department_id=user.department_id,
         section_id=user.section_id,
@@ -91,8 +94,12 @@ async def get_employees(
     if user.role not in [UserRole.ADMIN, UserRole.SENIOR_MANAGEMENT]:
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية عرض جميع الموظفين")
     
-    employees = await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(None)
-    
+    projection = {"_id": 0, "password_hash": 0}
+    # Only admin sees plain_password; hide from senior management
+    if user.role != UserRole.ADMIN:
+        projection["plain_password"] = 0
+
+    employees = await db.users.find({}, projection).to_list(None)
     return [UserResponse(**emp) for emp in employees]
 
 @router.post("/bulk-import")
@@ -209,3 +216,29 @@ async def update_balance(employee_id: str, data: BalanceUpdate, request: Request
     await db.users.update_one({"id": employee_id}, {"$set": update})
     await log_audit(db, admin.id, "تحديث_رصيد", f"تحديث رصيد الموظف {employee['full_name']}: {update}", request)
     return {"message": "تم تحديث الرصيد بنجاح"}
+
+
+class PasswordReset(BaseModel):
+    new_password: str
+
+
+@router.post("/{employee_id}/reset-password")
+async def reset_employee_password(employee_id: str, data: PasswordReset, request: Request):
+    db = request.state.db
+    admin = await get_current_user(request)
+    if admin.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    if len(data.new_password) < 6:
+        raise HTTPException(status_code=400, detail="كلمة المرور يجب أن تكون 6 أحرف على الأقل")
+    employee = await db.users.find_one({"id": employee_id}, {"_id": 0})
+    if not employee:
+        raise HTTPException(status_code=404, detail="الموظف غير موجود")
+    await db.users.update_one(
+        {"id": employee_id},
+        {"$set": {
+            "password_hash": get_password_hash(data.new_password),
+            "plain_password": data.new_password
+        }}
+    )
+    await log_audit(db, admin.id, "إعادة_تعيين_كلمة_مرور", f"للموظف: {employee['full_name']}", request)
+    return {"message": "تم تعيين كلمة المرور بنجاح"}

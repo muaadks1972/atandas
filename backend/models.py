@@ -42,8 +42,10 @@ class User(BaseModel):
     id: str
     full_name: str
     employee_number: str
-    email: str
+    username: str
+    email: Optional[str] = None
     password_hash: str
+    plain_password: Optional[str] = None
     role: UserRole
     department_id: Optional[str] = None
     section_id: Optional[str] = None
@@ -57,7 +59,8 @@ class User(BaseModel):
 class UserCreate(BaseModel):
     full_name: str
     employee_number: Optional[str] = None  # Ignored on create - always auto-generated
-    email: str
+    username: str
+    email: Optional[str] = None
     password: str
     role: UserRole
     department_id: Optional[str] = None
@@ -72,7 +75,9 @@ class UserResponse(BaseModel):
     id: str
     full_name: str
     employee_number: str
-    email: str
+    username: str
+    email: Optional[str] = None
+    plain_password: Optional[str] = None
     role: UserRole
     department_id: Optional[str] = None
     section_id: Optional[str] = None
@@ -83,7 +88,7 @@ class UserResponse(BaseModel):
     is_active: bool
 
 class LoginRequest(BaseModel):
-    email: str
+    username: str
     password: str
 
 class LoginResponse(BaseModel):
