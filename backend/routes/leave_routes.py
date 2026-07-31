@@ -302,6 +302,7 @@ async def get_leave_requests(
             start_date=req["start_date"],
             end_date=req["end_date"],
             days_count=req["days_count"],
+            hours=req.get("hours"),
             reason=req["reason"],
             order_number=req.get("order_number"),
             destination=req.get("destination"),
