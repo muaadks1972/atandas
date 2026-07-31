@@ -398,7 +398,7 @@ async def get_leave_requests(
     
     result = []
     for req in requests:
-        emp = await db.users.find_one({"id": req["employee_id"]}, {"_id": 0, "full_name": 1})
+        emp = await db.users.find_one({"id": req["employee_id"]}, {"_id": 0, "full_name": 1, "department_id": 1, "section_id": 1})
         approver_name = None
         if req.get("approved_by"):
             approver = await db.users.find_one({"id": req["approved_by"]}, {"_id": 0, "full_name": 1})
@@ -408,6 +408,37 @@ async def get_leave_requests(
         if req.get("submitted_by"):
             sub = await db.users.find_one({"id": req["submitted_by"]}, {"_id": 0, "full_name": 1})
             submitted_by_name = sub["full_name"] if sub else None
+
+        # Enrich with section manager + department manager names
+        section_mgr_name = None
+        dept_mgr_name = None
+        if emp:
+            if emp.get("section_id"):
+                sec = await db.sections.find_one({"id": emp["section_id"]}, {"_id": 0, "manager_id": 1})
+                if sec and sec.get("manager_id"):
+                    smu = await db.users.find_one({"id": sec["manager_id"]}, {"_id": 0, "full_name": 1})
+                    if smu:
+                        section_mgr_name = smu["full_name"]
+                if not section_mgr_name:
+                    fallback = await db.users.find_one(
+                        {"role": UserRole.SECTION_MANAGER.value, "section_id": emp["section_id"]},
+                        {"_id": 0, "full_name": 1}
+                    )
+                    if fallback:
+                        section_mgr_name = fallback["full_name"]
+            if emp.get("department_id"):
+                dept = await db.departments.find_one({"id": emp["department_id"]}, {"_id": 0, "manager_id": 1})
+                if dept and dept.get("manager_id"):
+                    dmu = await db.users.find_one({"id": dept["manager_id"]}, {"_id": 0, "full_name": 1})
+                    if dmu:
+                        dept_mgr_name = dmu["full_name"]
+                if not dept_mgr_name:
+                    fallback = await db.users.find_one(
+                        {"role": UserRole.DEPARTMENT_MANAGER.value, "department_id": emp["department_id"]},
+                        {"_id": 0, "full_name": 1}
+                    )
+                    if fallback:
+                        dept_mgr_name = fallback["full_name"]
 
         result.append(LeaveRequestResponse(
             id=req["id"],
@@ -427,6 +458,8 @@ async def get_leave_requests(
             submitted_by_name=submitted_by_name,
             submitted_by_role=req.get("submitted_by_role"),
             approvals=req.get("approvals") or [],
+            section_manager_name=section_mgr_name,
+            department_manager_name=dept_mgr_name,
             approved_by=req.get("approved_by"),
             approver_name=approver_name,
             rejection_reason=req.get("rejection_reason"),
@@ -471,22 +504,35 @@ async def approve_or_reject_request(
         
         if user.role in (UserRole.ADMIN, UserRole.SENIOR_MANAGEMENT):
             new_status = LeaveStatus.APPROVED_FINAL.value
-        elif user.role == UserRole.SECTION_MANAGER:
-            if current_status != LeaveStatus.PENDING.value:
-                raise HTTPException(status_code=400, detail="ليس دورك في هذه المرحلة")
-            if days <= 7:
-                new_status = LeaveStatus.APPROVED_FINAL.value
-            else:
-                new_status = LeaveStatus.APPROVED_MANAGER.value
-        elif user.role == UserRole.DEPARTMENT_MANAGER:
-            if current_status not in (LeaveStatus.PENDING.value, LeaveStatus.APPROVED_MANAGER.value):
-                raise HTTPException(status_code=400, detail="ليس دورك في هذه المرحلة")
-            if days <= 14:
-                new_status = LeaveStatus.APPROVED_FINAL.value
-            else:
-                new_status = LeaveStatus.APPROVED_DEPARTMENT.value
         else:
-            raise HTTPException(status_code=403, detail="ليس لديك صلاحية الموافقة")
+            # Read per-unit approval settings (dept + section)
+            dept_settings = {}
+            section_settings = {}
+            if employee.get("department_id"):
+                dept_doc = await db.departments.find_one({"id": employee["department_id"]}, {"_id": 0, "skip_section_stage": 1, "skip_senior_stage": 1}) or {}
+                dept_settings = {"skip_section_stage": dept_doc.get("skip_section_stage", False), "skip_senior_stage": dept_doc.get("skip_senior_stage", False)}
+            if employee.get("section_id"):
+                sec_doc = await db.sections.find_one({"id": employee["section_id"]}, {"_id": 0, "skip_section_stage": 1, "skip_senior_stage": 1}) or {}
+                section_settings = {"skip_section_stage": sec_doc.get("skip_section_stage", False), "skip_senior_stage": sec_doc.get("skip_senior_stage", False)}
+            # Effective flags: section overrides dept when present
+            eff_skip_senior = section_settings.get("skip_senior_stage") if section_settings else dept_settings.get("skip_senior_stage", False)
+
+            if user.role == UserRole.SECTION_MANAGER:
+                if current_status != LeaveStatus.PENDING.value:
+                    raise HTTPException(status_code=400, detail="ليس دورك في هذه المرحلة")
+                if days <= 7 or eff_skip_senior:
+                    new_status = LeaveStatus.APPROVED_FINAL.value
+                else:
+                    new_status = LeaveStatus.APPROVED_MANAGER.value
+            elif user.role == UserRole.DEPARTMENT_MANAGER:
+                if current_status not in (LeaveStatus.PENDING.value, LeaveStatus.APPROVED_MANAGER.value):
+                    raise HTTPException(status_code=400, detail="ليس دورك في هذه المرحلة")
+                if days <= 14 or eff_skip_senior:
+                    new_status = LeaveStatus.APPROVED_FINAL.value
+                else:
+                    new_status = LeaveStatus.APPROVED_DEPARTMENT.value
+            else:
+                raise HTTPException(status_code=403, detail="ليس لديك صلاحية الموافقة")
         
         # If final, deduct balance only if this leave type deducts from balance
         if new_status == LeaveStatus.APPROVED_FINAL.value:

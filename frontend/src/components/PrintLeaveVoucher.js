@@ -195,22 +195,26 @@ const PrintLeaveVoucher = ({ request, open, onClose }) => {
               <p className="sig-name">{request.employee_name || '................'}</p>
               <p className="sig-date">التاريخ: ../../......</p>
             </div>
-            <div className="sig">
-              <div className="sig-line"></div>
-              <p className="sig-role">رئيس الشعبة</p>
-              <p className="sig-name">................</p>
-              <p className="sig-date">التاريخ: ../../......</p>
-            </div>
-            <div className="sig">
-              <div className="sig-line"></div>
-              <p className="sig-role">مدير القسم</p>
-              <p className="sig-name">................</p>
-              <p className="sig-date">التاريخ: ../../......</p>
-            </div>
+            {request.section_manager_name && (
+              <div className="sig">
+                <div className="sig-line"></div>
+                <p className="sig-role">رئيس الشعبة</p>
+                <p className="sig-name">{request.section_manager_name}</p>
+                <p className="sig-date">التاريخ: ../../......</p>
+              </div>
+            )}
+            {request.department_manager_name && (
+              <div className="sig">
+                <div className="sig-line"></div>
+                <p className="sig-role">مدير القسم</p>
+                <p className="sig-name">{request.department_manager_name}</p>
+                <p className="sig-date">التاريخ: ../../......</p>
+              </div>
+            )}
             <div className="sig">
               <div className="sig-line"></div>
               <p className="sig-role">الإدارة العليا / الختم</p>
-              <p className="sig-name">................</p>
+              <p className="sig-name">{request.approver_name || '................'}</p>
               <p className="sig-date">التاريخ: ../../......</p>
             </div>
           </section>

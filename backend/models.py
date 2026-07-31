@@ -103,11 +103,15 @@ class Department(BaseModel):
     id: str
     name_ar: str
     manager_id: Optional[str] = None
+    skip_section_stage: bool = False
+    skip_senior_stage: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class DepartmentCreate(BaseModel):
     name_ar: str
     manager_id: Optional[str] = None
+    skip_section_stage: bool = False
+    skip_senior_stage: bool = False
 
 class Section(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -116,12 +120,16 @@ class Section(BaseModel):
     name_ar: str
     department_id: Optional[str] = None
     manager_id: Optional[str] = None
+    skip_section_stage: bool = False
+    skip_senior_stage: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class SectionCreate(BaseModel):
     name_ar: str
     department_id: Optional[str] = None
     manager_id: Optional[str] = None
+    skip_section_stage: bool = False
+    skip_senior_stage: bool = False
 
 class LeaveRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -176,6 +184,8 @@ class LeaveRequestResponse(BaseModel):
     submitted_by_name: Optional[str] = None
     submitted_by_role: Optional[str] = None
     approvals: Optional[list] = None
+    section_manager_name: Optional[str] = None
+    department_manager_name: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 

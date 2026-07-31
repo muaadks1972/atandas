@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request
 from models import DepartmentCreate, SectionCreate, Department, Section, UserRole
+from pydantic import BaseModel
 from routes.auth_routes import get_current_user
 from utils import log_audit
 import uuid
@@ -18,13 +19,53 @@ async def create_department(dept_data: DepartmentCreate, request: Request):
     department = Department(
         id=str(uuid.uuid4()),
         name_ar=dept_data.name_ar,
-        manager_id=dept_data.manager_id
+        manager_id=dept_data.manager_id,
+        skip_section_stage=dept_data.skip_section_stage,
+        skip_senior_stage=dept_data.skip_senior_stage,
     )
     doc = department.model_dump()
     doc['created_at'] = doc['created_at'].isoformat()
     await db.departments.insert_one(doc)
     await log_audit(db, admin.id, "إضافة_قسم", f"إضافة قسم: {dept_data.name_ar}", request)
     return department
+
+
+class OrgApprovalSettings(BaseModel):
+    skip_section_stage: Optional[bool] = None
+    skip_senior_stage: Optional[bool] = None
+    manager_id: Optional[str] = None
+
+
+@router.patch("/departments/{dept_id}/settings")
+async def update_department_settings(dept_id: str, data: OrgApprovalSettings, request: Request):
+    db = request.state.db
+    admin = await get_current_user(request)
+    if admin.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    update = {k: v for k, v in data.model_dump().items() if v is not None}
+    if not update:
+        raise HTTPException(status_code=400, detail="لا يوجد تحديث")
+    res = await db.departments.update_one({"id": dept_id}, {"$set": update})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="القسم غير موجود")
+    await log_audit(db, admin.id, "تحديث_إعدادات_قسم", f"دور: {list(update.keys())}", request)
+    return {"message": "تم الحفظ", **update}
+
+
+@router.patch("/sections/{section_id}/settings")
+async def update_section_settings(section_id: str, data: OrgApprovalSettings, request: Request):
+    db = request.state.db
+    admin = await get_current_user(request)
+    if admin.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    update = {k: v for k, v in data.model_dump().items() if v is not None}
+    if not update:
+        raise HTTPException(status_code=400, detail="لا يوجد تحديث")
+    res = await db.sections.update_one({"id": section_id}, {"$set": update})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="الشعبة غير موجودة")
+    await log_audit(db, admin.id, "تحديث_إعدادات_شعبة", f"دور: {list(update.keys())}", request)
+    return {"message": "تم الحفظ", **update}
 
 @router.get("/departments", response_model=List[Department])
 async def get_departments(request: Request):
@@ -76,7 +117,9 @@ async def create_section(section_data: SectionCreate, request: Request):
         id=str(uuid.uuid4()),
         name_ar=section_data.name_ar,
         department_id=section_data.department_id,
-        manager_id=section_data.manager_id
+        manager_id=section_data.manager_id,
+        skip_section_stage=section_data.skip_section_stage,
+        skip_senior_stage=section_data.skip_senior_stage,
     )
     doc = section.model_dump()
     doc['created_at'] = doc['created_at'].isoformat()

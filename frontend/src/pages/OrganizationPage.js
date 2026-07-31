@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { toast } from 'sonner';
-import { Building2, Plus, Trash2, GitBranch, Upload, Download } from 'lucide-react';
+import { Building2, Plus, Trash2, GitBranch, Upload, Download, Settings2, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
@@ -16,10 +17,12 @@ const OrganizationPage = () => {
   const [loading, setLoading] = useState(true);
   const [showDeptDialog, setShowDeptDialog] = useState(false);
   const [showSectionDialog, setShowSectionDialog] = useState(false);
-  const [newDeptName, setNewDeptName] = useState('');
-  const [newSection, setNewSection] = useState({ name_ar: '', department_id: 'independent' });
+  const [newDept, setNewDept] = useState({ name_ar: '', skip_section_stage: false, skip_senior_stage: false });
+  const [newSection, setNewSection] = useState({ name_ar: '', department_id: 'independent', skip_section_stage: false, skip_senior_stage: false });
   const [importFile, setImportFile] = useState(null);
   const [importing, setImporting] = useState(false);
+  const [editingUnit, setEditingUnit] = useState(null);
+  const [savingUnit, setSavingUnit] = useState(false);
 
   const downloadTemplate = async () => {
     try {
@@ -72,9 +75,9 @@ const OrganizationPage = () => {
   const addDepartment = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/organization/departments', { name_ar: newDeptName });
+      await api.post('/organization/departments', newDept);
       toast.success('تمت إضافة القسم');
-      setNewDeptName('');
+      setNewDept({ name_ar: '', skip_section_stage: false, skip_senior_stage: false });
       setShowDeptDialog(false);
       fetchData();
     } catch (error) {
@@ -87,16 +90,47 @@ const OrganizationPage = () => {
     try {
       const payload = {
         name_ar: newSection.name_ar,
-        department_id: newSection.department_id === 'independent' ? null : newSection.department_id
+        department_id: newSection.department_id === 'independent' ? null : newSection.department_id,
+        skip_section_stage: newSection.skip_section_stage,
+        skip_senior_stage: newSection.skip_senior_stage,
       };
       await api.post('/organization/sections', payload);
       toast.success('تمت إضافة الشعبة');
-      setNewSection({ name_ar: '', department_id: 'independent' });
+      setNewSection({ name_ar: '', department_id: 'independent', skip_section_stage: false, skip_senior_stage: false });
       setShowSectionDialog(false);
       fetchData();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'فشل الإضافة');
     }
+  };
+
+  const openEditUnit = (unit, kind) => {
+    setEditingUnit({
+      id: unit.id,
+      name_ar: unit.name_ar,
+      kind, // 'department' | 'section'
+      skip_section_stage: !!unit.skip_section_stage,
+      skip_senior_stage: !!unit.skip_senior_stage,
+    });
+  };
+
+  const saveUnitSettings = async () => {
+    if (!editingUnit) return;
+    setSavingUnit(true);
+    try {
+      const url = editingUnit.kind === 'department'
+        ? `/organization/departments/${editingUnit.id}/settings`
+        : `/organization/sections/${editingUnit.id}/settings`;
+      await api.patch(url, {
+        skip_section_stage: editingUnit.skip_section_stage,
+        skip_senior_stage: editingUnit.skip_senior_stage,
+      });
+      toast.success('تم حفظ إعدادات الموافقات');
+      setEditingUnit(null);
+      fetchData();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'فشل الحفظ');
+    } finally { setSavingUnit(false); }
   };
 
   const deleteDepartment = async (id) => {
@@ -153,7 +187,24 @@ const OrganizationPage = () => {
                 <form onSubmit={addDepartment} className="space-y-4">
                   <div>
                     <Label className="font-semibold mb-2 block">اسم القسم</Label>
-                    <Input value={newDeptName} onChange={(e) => setNewDeptName(e.target.value)} required data-testid="department-name-input" placeholder="مثال: قسم العمليات" />
+                    <Input value={newDept.name_ar} onChange={(e) => setNewDept({ ...newDept, name_ar: e.target.value })} required data-testid="department-name-input" placeholder="مثال: قسم العمليات" />
+                  </div>
+                  <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 space-y-3">
+                    <p className="text-xs font-semibold text-slate-700">إعدادات الموافقات</p>
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold">تخطي مرحلة رئيس الشعبة</p>
+                        <p className="text-[11px] text-slate-500">الطلبات تذهب مباشرة إلى رئيس القسم</p>
+                      </div>
+                      <Switch checked={newDept.skip_section_stage} onCheckedChange={(v) => setNewDept({ ...newDept, skip_section_stage: v })} data-testid="dept-skip-section" />
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold">تخطي الإدارة العليا</p>
+                        <p className="text-[11px] text-slate-500">رئيس القسم يعتمد الطلب نهائياً بغض النظر عن عدد الأيام</p>
+                      </div>
+                      <Switch checked={newDept.skip_senior_stage} onCheckedChange={(v) => setNewDept({ ...newDept, skip_senior_stage: v })} data-testid="dept-skip-senior" />
+                    </div>
                   </div>
                   <div className="flex justify-end gap-2">
                     <Button type="button" variant="outline" onClick={() => setShowDeptDialog(false)}>إلغاء</Button>
@@ -189,6 +240,18 @@ const OrganizationPage = () => {
                       </SelectContent>
                     </Select>
                   </div>
+                  {newSection.department_id === 'independent' && (
+                    <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 space-y-3">
+                      <p className="text-xs font-semibold text-slate-700">إعدادات الموافقات (للشعب المستقلة)</p>
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold">تخطي الإدارة العليا</p>
+                          <p className="text-[11px] text-slate-500">رئيس الشعبة يعتمد نهائياً</p>
+                        </div>
+                        <Switch checked={newSection.skip_senior_stage} onCheckedChange={(v) => setNewSection({ ...newSection, skip_senior_stage: v })} data-testid="section-skip-senior" />
+                      </div>
+                    </div>
+                  )}
                   <div className="flex justify-end gap-2">
                     <Button type="button" variant="outline" onClick={() => setShowSectionDialog(false)}>إلغاء</Button>
                     <Button type="submit" className="bg-primary hover:bg-primary-hover" data-testid="submit-section-button">حفظ</Button>
@@ -223,11 +286,24 @@ const OrganizationPage = () => {
           <div className="space-y-4">
             {departments.map(dept => (
               <div key={dept.id} className="bg-white/60 p-4 rounded-2xl border border-white/50" data-testid={`department-${dept.id}`}>
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-bold text-slate-900 text-lg">{dept.name_ar}</h3>
-                  <Button variant="ghost" size="sm" onClick={() => deleteDepartment(dept.id)} className="text-danger hover:bg-red-50" data-testid={`delete-department-${dept.id}`}>
-                    <Trash2 size={16} />
-                  </Button>
+                <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-bold text-slate-900 text-lg">{dept.name_ar}</h3>
+                    {dept.skip_section_stage && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] bg-amber-100 text-amber-800 font-semibold" data-testid={`chip-skip-section-${dept.id}`}>يتخطى رئيس الشعبة</span>
+                    )}
+                    {dept.skip_senior_stage && (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-100 text-emerald-800 font-semibold" data-testid={`chip-skip-senior-${dept.id}`}>لا تحتاج الإدارة العليا</span>
+                    )}
+                  </div>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => openEditUnit(dept, 'department')} className="text-primary hover:bg-primary/10 h-8 px-2" data-testid={`settings-department-${dept.id}`} title="إعدادات الموافقات">
+                      <Settings2 size={15} />
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => deleteDepartment(dept.id)} className="text-danger hover:bg-red-50 h-8 px-2" data-testid={`delete-department-${dept.id}`}>
+                      <Trash2 size={16} />
+                    </Button>
+                  </div>
                 </div>
                 {departmentSections(dept.id).length > 0 && (
                   <div className="me-6 space-y-2">
@@ -259,18 +335,66 @@ const OrganizationPage = () => {
           <div className="space-y-2">
             {independentSections.map(sec => (
               <div key={sec.id} className="flex items-center justify-between bg-yellow-50/50 p-3 rounded-xl border border-yellow-200/50">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <GitBranch className="text-secondary" size={16} />
                   <span className="font-semibold text-slate-800">{sec.name_ar}</span>
+                  {sec.skip_senior_stage && (
+                    <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-100 text-emerald-800 font-semibold">لا تحتاج الإدارة العليا</span>
+                  )}
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => deleteSection(sec.id)} className="text-danger hover:bg-red-50">
-                  <Trash2 size={14} />
-                </Button>
+                <div className="flex gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => openEditUnit(sec, 'section')} className="text-primary hover:bg-primary/10 h-7 px-2">
+                    <Settings2 size={13} />
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => deleteSection(sec.id)} className="text-danger hover:bg-red-50 h-7 px-2">
+                    <Trash2 size={14} />
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
         </div>
       )}
+
+      {/* Unit settings dialog */}
+      <Dialog open={!!editingUnit} onOpenChange={(v) => { if (!v) setEditingUnit(null); }}>
+        <DialogContent className="glass-card-dense max-w-md" data-testid="edit-unit-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-heading flex items-center gap-2">
+              <Settings2 size={18} /> إعدادات موافقات {editingUnit?.kind === 'department' ? 'القسم' : 'الشعبة'}
+            </DialogTitle>
+            <DialogDescription>{editingUnit?.name_ar}</DialogDescription>
+          </DialogHeader>
+          {editingUnit && (
+            <div className="space-y-4">
+              {editingUnit.kind === 'department' && (
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 border border-slate-200 p-3">
+                  <div>
+                    <p className="text-sm font-semibold">تخطي مرحلة رئيس الشعبة</p>
+                    <p className="text-[11px] text-slate-500">الطلبات تذهب مباشرة إلى رئيس القسم</p>
+                  </div>
+                  <Switch checked={editingUnit.skip_section_stage} onCheckedChange={(v) => setEditingUnit({ ...editingUnit, skip_section_stage: v })} data-testid="edit-skip-section" />
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 border border-slate-200 p-3">
+                <div>
+                  <p className="text-sm font-semibold">تخطي الإدارة العليا</p>
+                  <p className="text-[11px] text-slate-500">
+                    {editingUnit.kind === 'department' ? 'رئيس القسم يعتمد نهائياً بغض النظر عن عدد الأيام' : 'رئيس الشعبة يعتمد نهائياً'}
+                  </p>
+                </div>
+                <Switch checked={editingUnit.skip_senior_stage} onCheckedChange={(v) => setEditingUnit({ ...editingUnit, skip_senior_stage: v })} data-testid="edit-skip-senior" />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setEditingUnit(null)}>إلغاء</Button>
+                <Button onClick={saveUnitSettings} disabled={savingUnit} className="bg-primary hover:bg-primary/90 text-white" data-testid="save-unit-settings">
+                  <Save className="ms-2" size={14} /> {savingUnit ? 'جاري الحفظ...' : 'حفظ'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

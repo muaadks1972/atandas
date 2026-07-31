@@ -171,6 +171,15 @@
 - ✅ **AdminSubmitLeavePage**: shows a toast if the employees list arrives empty so the admin office knows something is off with their scope.
 - ✅ **Verified via curl**: qa_adm now sees the 3 users in their department (previously 403); qa_emp still gets a proper 403 with Arabic message.
 
+### Iteration 24 (2026-07-31) - Per-unit approval settings + real names on print voucher
+- ✅ **Per-department / per-section approval settings**: `Department` and `Section` models gained `skip_section_stage` and `skip_senior_stage` booleans (default false). Creation endpoints + new `PATCH /api/organization/{departments|sections}/{id}/settings` allow admin to toggle them. When a section manager or department manager approves, the code reads the employee's unit settings — if `skip_senior_stage` is on, the approval jumps to APPROVED_FINAL regardless of the days count.
+- ✅ **Names on print voucher**: `LeaveRequestResponse` now returns `section_manager_name` + `department_manager_name`, enriched from the employee's section/department (falls back to any user with the matching role in that unit). `PrintLeaveVoucher` signature grid replaces the "................" placeholders with the actual manager names, and hides those blocks entirely if the employee has no section/department. Senior signature block now uses the real approver name.
+- ✅ **OrganizationPage UI**:
+  - "إضافة قسم" dialog gains two Switches ("تخطي مرحلة رئيس الشعبة", "تخطي الإدارة العليا").
+  - "إضافة شعبة" dialog gains "تخطي الإدارة العليا" for independent sections.
+  - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
+- ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
+
 ## Test Credentials
 - Admin: `admin` / `Admin@123` (see `/app/memory/test_credentials.md`)
 - QA (kept from iter 9): `qa_mgr / qa_adm / qa_emp` — all `Pass@123`, in "قسم QA"
