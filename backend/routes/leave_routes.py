@@ -261,14 +261,14 @@ async def approve_or_reject_request(
                 )
             await create_notification(
                 db, leave_req["employee_id"], "موافقة_إجازة",
-                f"تمت الموافقة النهائية على طلب إجازتك من {leave_req['start_date']} إلى {leave_req['end_date']}"
+                f"✅ الموافقة النهائية من {user.full_name} ({user.role.value.replace('_',' ')}) على طلبك من {leave_req['start_date']} إلى {leave_req['end_date']}"
             )
         else:
-            # Notify next-level approver
+            # Intermediate approval - notify employee of THIS approver + notify next-level approver
             next_role_msg = "رئيس القسم" if new_status == LeaveStatus.APPROVED_MANAGER.value else "الإدارة العليا"
             await create_notification(
-                db, leave_req["employee_id"], "تصعيد_إجازة",
-                f"تمت الموافقة الأولية على طلبك، بانتظار موافقة {next_role_msg}"
+                db, leave_req["employee_id"], "موافقة_إجازة_مرحلية",
+                f"✅ وافق {user.full_name} ({user.role.value.replace('_',' ')}) على طلبك، وأُحيل إلى {next_role_msg}"
             )
             # Notify next-level managers
             next_role = UserRole.DEPARTMENT_MANAGER if new_status == LeaveStatus.APPROVED_MANAGER.value else UserRole.SENIOR_MANAGEMENT

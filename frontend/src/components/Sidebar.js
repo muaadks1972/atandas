@@ -18,7 +18,7 @@ const Sidebar = () => {
 
   const navItems = [
     { path: '/dashboard', label: 'لوحة التحكم', icon: LayoutDashboard, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
-    { path: '/attendance', label: 'الزمنية والحضور', icon: Clock, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
+    { path: '/attendance', label: 'طلب مغادرة مبكرة', icon: Clock, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
     { path: '/my-leaves', label: 'إجازاتي', icon: Calendar, roles: ['موظف', 'رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا'] },
     { path: '/leave-requests', label: 'طلبات الإجازات', icon: FileText, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
     { path: '/department-manage', label: 'إدارة الوحدة', icon: Briefcase, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },

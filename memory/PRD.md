@@ -20,6 +20,11 @@
 - Multi-level approval (≤7 = section only, 8-14 = section→dept, >14 = section→dept→senior)
 - Notification bell with pending count + polling
 
+### Iteration 11 (2026-07-31) - Early departure + tiered approval notifications
+- ✅ **Attendance page → "طلب مغادرة مبكرة"**: Rewrote the page as an early-departure request form. Sidebar label updated. Submitting now creates a same-day leave request of the new type `مغادرة_مبكرة` (non-deducting, non-attachment). The `created_at` timestamp becomes the departure time and the auto-checkout still records at that moment. Employees see history table with status.
+- ✅ **New leave type `مغادرة_مبكرة`** injected into settings.leave_types (non-deducting, no attachment, is_default=True) via DB migration.
+- ✅ **Tiered approval notifications**: In leave_routes.approve_or_reject_request, employees now receive a clear notification at EVERY approval stage: intermediate `موافقة_إجازة_مرحلية` shows "✅ وافق {approver} على طلبك، وأُحيل إلى {next_role}"; final `موافقة_إجازة` shows "✅ الموافقة النهائية من {approver} ({role}) على طلبك…". Verified end-to-end via curl: seeded a section-manager + employee, submitted early departure request, approved by section manager, employee received an explicit approval notification.
+
 ### Iteration 10 (2026-07-31) - Optional reason, non-deducting types, balance system, print fix
 - ✅ **Print voucher fixed**: `handlePrint` now opens a new window with the voucher HTML + all page stylesheets injected, then triggers `window.print()`. Bypasses the Radix Dialog/portal issue that made prints blank.
 - ✅ **Reason field is now optional** at both backend (LeaveRequestCreate/LeaveRequest/LeaveRequestResponse.reason → Optional[str]) and frontend (label reads 'اختياري', no client-side required check, empty reason stripped before POST).
