@@ -21,13 +21,14 @@ class LeaveTypeItem(BaseModel):
     name: str
     label: Optional[str] = None
     requires_attachment: bool = False
+    deducts_from_balance: bool = True
 
 DEFAULT_LEAVE_TYPES = [
-    {"name": "سنوية", "label": "إجازة سنوية", "requires_attachment": False, "is_default": True},
-    {"name": "مرضية", "label": "إجازة مرضية", "requires_attachment": False, "is_default": True},
-    {"name": "طارئة", "label": "إجازة طارئة", "requires_attachment": False, "is_default": True},
-    {"name": "واجب_رسمي", "label": "واجب رسمي", "requires_attachment": False, "is_default": True},
-    {"name": "بدون_راتب", "label": "إجازة بدون راتب", "requires_attachment": False, "is_default": True},
+    {"name": "سنوية", "label": "إجازة سنوية", "requires_attachment": False, "deducts_from_balance": True, "is_default": True},
+    {"name": "مرضية", "label": "إجازة مرضية", "requires_attachment": False, "deducts_from_balance": True, "is_default": True},
+    {"name": "طارئة", "label": "إجازة طارئة", "requires_attachment": False, "deducts_from_balance": True, "is_default": True},
+    {"name": "واجب_رسمي", "label": "واجب رسمي", "requires_attachment": False, "deducts_from_balance": False, "is_default": True},
+    {"name": "بدون_راتب", "label": "إجازة بدون راتب", "requires_attachment": False, "deducts_from_balance": False, "is_default": True},
 ]
 
 DEFAULT_SETTINGS = {
@@ -142,6 +143,7 @@ async def add_leave_type(item: LeaveTypeItem, request: Request):
         "name": name,
         "label": (item.label or name).strip(),
         "requires_attachment": bool(item.requires_attachment),
+        "deducts_from_balance": bool(item.deducts_from_balance),
         "is_default": False,
     }
     types.append(new_item)

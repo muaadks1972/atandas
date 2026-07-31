@@ -1,12 +1,14 @@
 from fastapi import APIRouter, HTTPException, Request, UploadFile, File
+from pydantic import BaseModel
 from models import UserCreate, UserResponse, UserRole, User
 from routes.auth_routes import get_current_user
 from auth import get_password_hash
 from utils import log_audit
+from datetime import datetime, timezone
 import uuid
 import csv
 import io
-from typing import List
+from typing import List, Optional
 
 router = APIRouter(prefix="/employees", tags=["employees"])
 
@@ -38,14 +40,16 @@ async def create_employee(
         department_id=user_data.department_id,
         section_id=user_data.section_id,
         direct_manager_id=user_data.direct_manager_id,
-        work_type=user_data.work_type
+        work_type=user_data.work_type,
+        leave_balances={"annual": user_data.initial_annual_balance, "sick": 0, "emergency": 0},
+        balance_last_credit=datetime.now(timezone.utc).isoformat()
     )
     
     doc = user.model_dump()
     doc['created_at'] = doc['created_at'].isoformat()
     await db.users.insert_one(doc)
     
-    await log_audit(db, admin.id, "إضافة_موظف", f"إضافة موظف جديد: {user.full_name}", request)
+    await log_audit(db, admin.id, "إضافة_موظف", f"إضافة موظف جديد: {user.full_name} (رصيد ابتدائي: {user_data.initial_annual_balance} يوم)", request)
     
     return UserResponse(
         id=user.id,
@@ -58,6 +62,7 @@ async def create_employee(
         direct_manager_id=user.direct_manager_id,
         work_type=user.work_type,
         leave_balances=user.leave_balances,
+        balance_last_credit=user.balance_last_credit,
         is_active=user.is_active
     )
 
@@ -155,3 +160,36 @@ async def transfer_employee(
     await log_audit(db, admin.id, "نقل_موظف", f"نقل الموظف {employee['full_name']} إلى قسم/شعبة جديدة", request)
     
     return {"message": "تم نقل الموظف بنجاح"}
+
+
+class BalanceUpdate(BaseModel):
+    annual: Optional[int] = None
+    sick: Optional[int] = None
+    emergency: Optional[int] = None
+
+
+@router.patch("/{employee_id}/balance")
+async def update_balance(employee_id: str, data: BalanceUpdate, request: Request):
+    db = request.state.db
+    admin = await get_current_user(request)
+    if admin.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+
+    employee = await db.users.find_one({"id": employee_id}, {"_id": 0})
+    if not employee:
+        raise HTTPException(status_code=404, detail="الموظف غير موجود")
+
+    update = {}
+    if data.annual is not None:
+        update["leave_balances.annual"] = max(0, data.annual)
+    if data.sick is not None:
+        update["leave_balances.sick"] = max(0, data.sick)
+    if data.emergency is not None:
+        update["leave_balances.emergency"] = max(0, data.emergency)
+
+    if not update:
+        raise HTTPException(status_code=400, detail="لا يوجد تحديث")
+
+    await db.users.update_one({"id": employee_id}, {"$set": update})
+    await log_audit(db, admin.id, "تحديث_رصيد", f"تحديث رصيد الموظف {employee['full_name']}: {update}", request)
+    return {"message": "تم تحديث الرصيد بنجاح"}

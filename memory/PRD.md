@@ -20,6 +20,12 @@
 - Multi-level approval (≤7 = section only, 8-14 = section→dept, >14 = section→dept→senior)
 - Notification bell with pending count + polling
 
+### Iteration 9 (2026-07-31) - Official Print Voucher redesigned
+- ✅ **PrintLeaveVoucher redesigned** as a formal Iraqi/GCAAN voucher: bilingual (AR/EN) header with company logo, watermarked background, blue+gold ribbon (رقم الوثيقة / التاريخ / حالة الطلب), title "إذن إجازة رسمي", employee + leave details tables, approval paragraph, 4-signature grid (موظف / رئيس شعبة / مدير قسم / إدارة عليا / ختم), verification band, developer credit footer, print-ready A4 CSS with `@page { size: A4 }` and clean `visibility: hidden` toggling.
+- ✅ **Print button added** to `LeaveRequestsPage` for approved leaves (previously only in MyLeavesPage).
+- ✅ Logo URL correctly resolved to full backend URL when settings.logo_url is relative.
+- Verified via screenshot: voucher renders correctly, bilingual header + ribbon + tables + approval statement all visible.
+
 ### Iteration 8 (2026-07-30) - Attachment optional everywhere
 - ✅ **All leave types now accept optional attachments**: Removed the PENDING_ATTACHMENT gating flow. Official duty (واجب_رسمي) previously blocked the request until an attachment was uploaded; now every leave type goes straight to PENDING, auto-registers check-out, and notifies the direct manager. Attachment upload endpoint still works but doesn't affect status. Verified via curl (create واجب_رسمي without attachment → status=قيد_الانتظار).
 - ✅ **Settings default updated**: `واجب_رسمي.requires_attachment = false`. Existing settings row migrated. Existing 1 PENDING_ATTACHMENT request in DB promoted to قيد_الانتظار.

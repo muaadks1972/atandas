@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../api/axios';
 import { toast } from 'sonner';
-import { CheckCircle, XCircle, Clock, FileText } from 'lucide-react';
+import { CheckCircle, XCircle, Clock, FileText, Printer } from 'lucide-react';
+import PrintLeaveVoucher from '../components/PrintLeaveVoucher';
 import {
   Dialog,
   DialogContent,
@@ -21,6 +22,7 @@ const LeaveRequestsPage = () => {
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [showRejectDialog, setShowRejectDialog] = useState(false);
+  const [printRequest, setPrintRequest] = useState(null);
 
   useEffect(() => {
     fetchRequests();
@@ -198,11 +200,27 @@ const LeaveRequestsPage = () => {
                     </Button>
                   </div>
                 )}
+
+                {request.status === 'موافقة_نهائية' && (
+                  <div className="flex gap-3">
+                    <Button
+                      onClick={() => setPrintRequest(request)}
+                      variant="outline"
+                      className="border-secondary text-secondary hover:bg-secondary/10"
+                      data-testid={`print-voucher-${request.id}`}
+                    >
+                      <Printer className="me-2" size={18} />
+                      طباعة إذن الإجازة
+                    </Button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
         )}
       </div>
+
+      <PrintLeaveVoucher request={printRequest} open={!!printRequest} onClose={() => setPrintRequest(null)} />
 
       {/* Reject Dialog */}
       <Dialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>

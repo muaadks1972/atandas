@@ -351,3 +351,134 @@ class TestLeaveAttachment:
         # Verify accessible via static mount
         file_resp = requests.get(f"{BASE_URL}{data['file_url']}")
         assert file_resp.status_code == 200, f"static file returned {file_resp.status_code}"
+
+
+# ---------- Iteration 6: Optional reason + Balance mechanism + Deducts flag ----------
+def _create_employee(admin_headers, initial_balance=0, role="موظف"):
+    emp_no = f"BAL{uuid.uuid4().hex[:5].upper()}"
+    email = f"test_bal_{emp_no.lower()}@airport.gov"
+    payload = {
+        "full_name": f"TEST Bal {emp_no}",
+        "employee_number": emp_no,
+        "email": email,
+        "password": "Test@123",
+        "role": role,
+        "work_type": "صباحي",
+        "initial_annual_balance": initial_balance,
+    }
+    r = requests.post(f"{API}/employees", json=payload, headers=admin_headers)
+    assert r.status_code == 200, r.text
+    return r.json(), email, "Test@123"
+
+
+class TestOptionalReason:
+    def test_leave_without_reason_key(self, admin_headers):
+        # admin creates their own leave with reason omitted entirely
+        payload = {
+            "leave_type": "سنوية",
+            "start_date": "2026-03-01",
+            "end_date": "2026-03-02",
+            "days_count": 2,
+        }
+        r = requests.post(f"{API}/leave-requests", json=payload, headers=admin_headers)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert data.get("reason") in (None, "")
+        assert data["status"] == "قيد_الانتظار"
+
+    def test_leave_with_empty_reason(self, admin_headers):
+        payload = {
+            "leave_type": "سنوية",
+            "start_date": "2026-03-05",
+            "end_date": "2026-03-05",
+            "days_count": 1,
+            "reason": "",
+        }
+        r = requests.post(f"{API}/leave-requests", json=payload, headers=admin_headers)
+        assert r.status_code == 200, r.text
+
+
+class TestLeaveTypesFlag:
+    def test_default_leave_types_deducts_flag(self, admin_headers):
+        r = requests.get(f"{API}/settings/leave-types", headers=admin_headers)
+        assert r.status_code == 200
+        types = r.json()
+        by_name = {t["name"]: t for t in types}
+        for n in ("سنوية", "مرضية", "طارئة"):
+            assert by_name.get(n, {}).get("deducts_from_balance") is True, f"{n} must deduct"
+        for n in ("واجب_رسمي", "بدون_راتب"):
+            assert by_name.get(n, {}).get("deducts_from_balance") is False, f"{n} must NOT deduct"
+
+
+class TestBalance:
+    def test_create_employee_with_initial_balance(self, admin_headers):
+        emp, email, pwd = _create_employee(admin_headers, initial_balance=25)
+        assert emp["leave_balances"]["annual"] == 25
+        # balance_last_credit set
+        assert emp.get("balance_last_credit"), "balance_last_credit should be set"
+        # ISO parseable
+        from datetime import datetime as _dt
+        _dt.fromisoformat(emp["balance_last_credit"])
+
+    def test_admin_patch_balance(self, admin_headers):
+        emp, _, _ = _create_employee(admin_headers, initial_balance=10)
+        r = requests.patch(f"{API}/employees/{emp['id']}/balance", json={"annual": 40}, headers=admin_headers)
+        assert r.status_code == 200, r.text
+        # verify via list
+        lr = requests.get(f"{API}/employees", headers=admin_headers)
+        assert lr.status_code == 200
+        found = next((e for e in lr.json() if e["id"] == emp["id"]), None)
+        assert found is not None
+        assert found["leave_balances"]["annual"] == 40
+
+    def test_on_behalf_official_duty_does_not_deduct(self, admin_headers):
+        emp, _, _ = _create_employee(admin_headers, initial_balance=30)
+        payload = {
+            "employee_id": emp["id"],
+            "leave_type": "واجب_رسمي",
+            "start_date": "2026-04-01",
+            "end_date": "2026-04-03",
+            "days_count": 3,
+            "reason": "اختبار عدم خصم واجب رسمي",
+        }
+        r = requests.post(f"{API}/leave-requests/on-behalf", json=payload, headers=admin_headers)
+        assert r.status_code == 200, r.text
+        lr = requests.get(f"{API}/employees", headers=admin_headers)
+        found = next((e for e in lr.json() if e["id"] == emp["id"]), None)
+        assert found["leave_balances"]["annual"] == 30, f"balance changed: {found['leave_balances']}"
+
+    def test_on_behalf_annual_deducts(self, admin_headers):
+        emp, _, _ = _create_employee(admin_headers, initial_balance=30)
+        payload = {
+            "employee_id": emp["id"],
+            "leave_type": "سنوية",
+            "start_date": "2026-05-01",
+            "end_date": "2026-05-05",
+            "days_count": 5,
+            "reason": "اختبار خصم سنوية",
+        }
+        r = requests.post(f"{API}/leave-requests/on-behalf", json=payload, headers=admin_headers)
+        assert r.status_code == 200, r.text
+        lr = requests.get(f"{API}/employees", headers=admin_headers)
+        found = next((e for e in lr.json() if e["id"] == emp["id"]), None)
+        assert found["leave_balances"]["annual"] == 25, f"expected 25 got {found['leave_balances']}"
+
+    def test_monthly_credit_via_login_me(self, admin_headers):
+        # Create employee with 10 days, backdate balance_last_credit by 62 days
+        emp, email, pwd = _create_employee(admin_headers, initial_balance=10)
+        import os as _os
+        from datetime import datetime as _dt, timezone as _tz, timedelta as _td
+        from pymongo import MongoClient
+        client = MongoClient(_os.environ.get("MONGO_URL", "mongodb://localhost:27017"))
+        db = client[_os.environ.get("DB_NAME", "test_database")]
+        past = (_dt.now(_tz.utc) - _td(days=62)).isoformat()
+        db.users.update_one({"id": emp["id"]}, {"$set": {"balance_last_credit": past}})
+        # login as employee triggers ensure_monthly_credit
+        lr = requests.post(f"{API}/auth/login", json={"email": email, "password": pwd})
+        assert lr.status_code == 200, lr.text
+        token = lr.json()["token"]
+        me = requests.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {token}"})
+        assert me.status_code == 200
+        data = me.json()
+        # 62 days -> 2 * 30-day windows -> +6
+        assert data["leave_balances"]["annual"] == 16, f"expected 16, got {data['leave_balances']}"

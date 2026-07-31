@@ -40,8 +40,8 @@ const LeaveRequestForm = ({ onSuccess }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.leave_type || !formData.start_date || !formData.end_date || !formData.reason) {
-      toast.error('يرجى ملء جميع الحقول المطلوبة');
+    if (!formData.leave_type || !formData.start_date || !formData.end_date) {
+      toast.error('يرجى ملء نوع الإجازة والتواريخ');
       return;
     }
     const days = calculateDays(formData.start_date, formData.end_date);
@@ -56,7 +56,9 @@ const LeaveRequestForm = ({ onSuccess }) => {
 
     setLoading(true);
     try {
-      const res = await api.post('/leave-requests', { ...formData, days_count: days });
+      const payload = { ...formData, days_count: days };
+      if (!payload.reason?.trim()) delete payload.reason;
+      const res = await api.post('/leave-requests', payload);
       const requestId = res.data.id;
       if (attachment) {
         const formDataFile = new FormData();
@@ -135,8 +137,10 @@ const LeaveRequestForm = ({ onSuccess }) => {
       )}
 
       <div>
-        <Label className="text-slate-700 font-semibold mb-2 block">السبب <span className="text-danger">*</span></Label>
-        <Textarea value={formData.reason} onChange={(e) => setFormData({ ...formData, reason: e.target.value })} placeholder="أدخل سبب الإجازة..." className="input-glass min-h-[90px]" data-testid="reason-textarea" />
+        <Label className="text-slate-700 font-semibold mb-2 block">
+          السبب <span className="text-slate-500 text-xs">(اختياري)</span>
+        </Label>
+        <Textarea value={formData.reason} onChange={(e) => setFormData({ ...formData, reason: e.target.value })} placeholder="أدخل سبب الإجازة (اختياري)..." className="input-glass min-h-[90px]" data-testid="reason-textarea" />
       </div>
 
       {isOfficialDuty && (

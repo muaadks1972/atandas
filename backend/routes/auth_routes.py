@@ -28,7 +28,9 @@ def _user_response(user: User) -> UserResponse:
         id=user.id, full_name=user.full_name, employee_number=user.employee_number, email=user.email,
         role=user.role, department_id=user.department_id, section_id=user.section_id,
         direct_manager_id=user.direct_manager_id, work_type=user.work_type,
-        leave_balances=user.leave_balances, is_active=user.is_active,
+        leave_balances=user.leave_balances,
+        balance_last_credit=user.balance_last_credit,
+        is_active=user.is_active,
     )
 
 
@@ -46,6 +48,13 @@ async def login(login_data: LoginRequest, request: Request):
     if not user.is_active:
         raise HTTPException(status_code=403, detail="الحساب غير نشط")
 
+    # Auto-credit monthly balance on login
+    from utils import ensure_monthly_credit
+    await ensure_monthly_credit(db, user.id)
+    # Reload user to reflect credit
+    user_doc = await db.users.find_one({"id": user.id}, {"_id": 0})
+    user = User(**user_doc)
+
     token = create_access_token({"sub": user.id, "role": user.role.value})
     await log_audit(db, user.id, "تسجيل_دخول", "تسجيل دخول ناجح", request)
     return LoginResponse(token=token, user=_user_response(user))
@@ -53,7 +62,12 @@ async def login(login_data: LoginRequest, request: Request):
 
 @router.get("/me", response_model=UserResponse)
 async def get_me(request: Request):
+    from utils import ensure_monthly_credit
+    db = request.state.db
     user = await get_current_user(request)
+    await ensure_monthly_credit(db, user.id)
+    user_doc = await db.users.find_one({"id": user.id}, {"_id": 0})
+    user = User(**user_doc)
     return _user_response(user)
 
 

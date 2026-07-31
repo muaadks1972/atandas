@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from models import LeaveRequestCreate, LeaveRequestResponse, ApprovalRequest, LeaveStatus, UserRole
 from routes.auth_routes import get_current_user
 from routes.attendance_routes import register_checkout
-from utils import log_audit, create_notification
+from utils import log_audit, create_notification, ensure_monthly_credit
 import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -243,14 +243,21 @@ async def approve_or_reject_request(
         else:
             raise HTTPException(status_code=403, detail="ليس لديك صلاحية الموافقة")
         
-        # If final, deduct balance and notify employee
+        # If final, deduct balance only if this leave type deducts from balance
         if new_status == LeaveStatus.APPROVED_FINAL.value:
-            leave_type_key = {"سنوية": "annual", "مرضية": "sick", "طارئة": "emergency"}.get(leave_req["leave_type"])
-            if leave_type_key:
-                new_balance = employee["leave_balances"][leave_type_key] - days
+            settings = await db.settings.find_one({"id": "app_settings"}, {"_id": 0}) or {}
+            leave_types = settings.get("leave_types", [])
+            type_def = next((t for t in leave_types if t.get("name") == leave_req["leave_type"]), None)
+            deducts = type_def.get("deducts_from_balance", True) if type_def else True
+            if deducts:
+                # Ensure balance has been credited monthly, then deduct from annual pool
+                await ensure_monthly_credit(db, employee["id"])
+                fresh = await db.users.find_one({"id": employee["id"]}, {"_id": 0})
+                current = (fresh.get("leave_balances") or {}).get("annual", 0)
+                new_balance = current - days
                 await db.users.update_one(
                     {"id": employee["id"]},
-                    {"$set": {f"leave_balances.{leave_type_key}": max(0, new_balance)}}
+                    {"$set": {"leave_balances.annual": max(0, new_balance)}}
                 )
             await create_notification(
                 db, leave_req["employee_id"], "موافقة_إجازة",
@@ -368,11 +375,15 @@ async def cancel_leave(request_id: str, data: CancelRequest, request: Request):
     
     # Refund the leave balance if it was already deducted
     if leave_req["status"] == LeaveStatus.APPROVED_FINAL.value:
-        employee = await db.users.find_one({"id": user.id}, {"_id": 0})
-        leave_type_key = {"سنوية": "annual", "مرضية": "sick", "طارئة": "emergency"}.get(leave_req["leave_type"])
-        if leave_type_key and employee:
-            new_balance = employee["leave_balances"][leave_type_key] + leave_req["days_count"]
-            await db.users.update_one({"id": user.id}, {"$set": {f"leave_balances.{leave_type_key}": new_balance}})
+        settings = await db.settings.find_one({"id": "app_settings"}, {"_id": 0}) or {}
+        leave_types = settings.get("leave_types", [])
+        type_def = next((t for t in leave_types if t.get("name") == leave_req["leave_type"]), None)
+        deducts = type_def.get("deducts_from_balance", True) if type_def else True
+        if deducts:
+            employee = await db.users.find_one({"id": user.id}, {"_id": 0})
+            current = (employee.get("leave_balances") or {}).get("annual", 0) if employee else 0
+            new_balance = current + leave_req["days_count"]
+            await db.users.update_one({"id": user.id}, {"$set": {"leave_balances.annual": new_balance}})
     
     await db.leave_requests.update_one(
         {"id": request_id},
@@ -424,13 +435,19 @@ async def create_on_behalf(data: OnBehalfLeaveRequest, request: Request):
     }
     await db.leave_requests.insert_one(leave_request)
     
-    # Deduct balance
-    leave_type_key = {"سنوية": "annual", "مرضية": "sick", "طارئة": "emergency"}.get(data.leave_type)
-    if leave_type_key:
-        new_balance = employee["leave_balances"][leave_type_key] - data.days_count
+    # Deduct balance only if this type deducts from balance
+    settings = await db.settings.find_one({"id": "app_settings"}, {"_id": 0}) or {}
+    leave_types = settings.get("leave_types", [])
+    type_def = next((t for t in leave_types if t.get("name") == data.leave_type), None)
+    deducts = type_def.get("deducts_from_balance", True) if type_def else True
+    if deducts:
+        await ensure_monthly_credit(db, data.employee_id)
+        fresh = await db.users.find_one({"id": data.employee_id}, {"_id": 0})
+        current = (fresh.get("leave_balances") or {}).get("annual", 0)
+        new_balance = current - data.days_count
         await db.users.update_one(
             {"id": data.employee_id},
-            {"$set": {f"leave_balances.{leave_type_key}": max(0, new_balance)}}
+            {"$set": {"leave_balances.annual": max(0, new_balance)}}
         )
     
     await create_notification(

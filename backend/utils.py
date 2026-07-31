@@ -8,7 +8,6 @@ import asyncio
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import Optional
-
 logger = logging.getLogger(__name__)
 
 # Fixed email for the system administrator (Admin role)
@@ -44,6 +43,43 @@ async def create_notification(db: AsyncIOMotorDatabase, user_id: str, type: str,
     doc = notification.model_dump()
     doc['created_at'] = doc['created_at'].isoformat()
     await db.notifications.insert_one(doc)
+
+
+MONTHLY_CREDIT_DAYS = 3
+
+
+async def ensure_monthly_credit(db, user_id: str) -> int:
+    """Credit 3 days per elapsed month since `balance_last_credit`.
+    Runs on-demand whenever a balance is read or a leave is approved.
+    Returns the number of days credited during this call.
+    """
+    user = await db.users.find_one({"id": user_id}, {"_id": 0})
+    if not user:
+        return 0
+    now = datetime.now(timezone.utc)
+    last = user.get("balance_last_credit")
+    if not last:
+        # First-time initialization — mark today as last credit; do not add days yet
+        await db.users.update_one({"id": user_id}, {"$set": {"balance_last_credit": now.isoformat()}})
+        return 0
+    try:
+        last_dt = datetime.fromisoformat(last)
+    except Exception:
+        await db.users.update_one({"id": user_id}, {"$set": {"balance_last_credit": now.isoformat()}})
+        return 0
+    # Elapsed full months (30-day windows for simplicity)
+    elapsed_days = (now - last_dt).days
+    months = elapsed_days // 30
+    if months <= 0:
+        return 0
+    credit = months * MONTHLY_CREDIT_DAYS
+    current = (user.get("leave_balances") or {}).get("annual", 0)
+    new_last = (last_dt.replace(tzinfo=timezone.utc) + timedelta(days=months * 30)).isoformat()
+    await db.users.update_one(
+        {"id": user_id},
+        {"$set": {"leave_balances.annual": current + credit, "balance_last_credit": new_last}}
+    )
+    return credit
 
 
 def generate_otp() -> str:

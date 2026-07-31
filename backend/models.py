@@ -32,9 +32,9 @@ class LeaveStatus(str, Enum):
     EXTENDED = "ممددة"
 
 class LeaveBalances(BaseModel):
-    annual: int = 30
-    sick: int = 14
-    emergency: int = 7
+    annual: int = 0
+    sick: int = 0
+    emergency: int = 0
 
 class User(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -50,6 +50,7 @@ class User(BaseModel):
     direct_manager_id: Optional[str] = None
     work_type: WorkType
     leave_balances: LeaveBalances = Field(default_factory=LeaveBalances)
+    balance_last_credit: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     is_active: bool = True
 
@@ -63,6 +64,7 @@ class UserCreate(BaseModel):
     section_id: Optional[str] = None
     direct_manager_id: Optional[str] = None
     work_type: WorkType
+    initial_annual_balance: int = 0
 
 class UserResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -77,6 +79,7 @@ class UserResponse(BaseModel):
     direct_manager_id: Optional[str] = None
     work_type: WorkType
     leave_balances: LeaveBalances
+    balance_last_credit: Optional[str] = None
     is_active: bool
 
 class LoginRequest(BaseModel):
@@ -122,7 +125,7 @@ class LeaveRequest(BaseModel):
     start_date: str
     end_date: str
     days_count: int
-    reason: str
+    reason: Optional[str] = None
     attachment_url: Optional[str] = None
     order_number: Optional[str] = None
     destination: Optional[str] = None
@@ -137,7 +140,7 @@ class LeaveRequestCreate(BaseModel):
     start_date: str
     end_date: str
     days_count: int
-    reason: str
+    reason: Optional[str] = None
     order_number: Optional[str] = None
     destination: Optional[str] = None
 
@@ -151,7 +154,7 @@ class LeaveRequestResponse(BaseModel):
     start_date: str
     end_date: str
     days_count: int
-    reason: str
+    reason: Optional[str] = None
     attachment_url: Optional[str] = None
     order_number: Optional[str] = None
     destination: Optional[str] = None

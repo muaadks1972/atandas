@@ -17,7 +17,7 @@ const SettingsPage = () => {
   const [saving, setSaving] = useState(false);
 
   // Leave types
-  const [newType, setNewType] = useState({ name: '', label: '', requires_attachment: false });
+  const [newType, setNewType] = useState({ name: '', label: '', requires_attachment: false, deducts_from_balance: true });
   const [addingType, setAddingType] = useState(false);
 
   useEffect(() => {
@@ -69,10 +69,11 @@ const SettingsPage = () => {
       await api.post('/settings/leave-types', {
         name,
         label: newType.label.trim() || name,
-        requires_attachment: newType.requires_attachment
+        requires_attachment: newType.requires_attachment,
+        deducts_from_balance: newType.deducts_from_balance
       });
       toast.success('تم إضافة النوع بنجاح');
-      setNewType({ name: '', label: '', requires_attachment: false });
+      setNewType({ name: '', label: '', requires_attachment: false, deducts_from_balance: true });
       await refetch();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'فشل الإضافة');
@@ -185,6 +186,7 @@ const SettingsPage = () => {
                   <p className="text-xs text-slate-500">
                     الرمز: <span className="font-mono">{t.name}</span>
                     {t.requires_attachment && <span className="ms-2 inline-flex items-center gap-1 bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full text-[10px]"><Paperclip size={10} /> مرفق مطلوب</span>}
+                    {t.deducts_from_balance === false && <span className="ms-2 inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full text-[10px]">لا يُخصم من الرصيد</span>}
                   </p>
                 </div>
               </div>
@@ -214,12 +216,19 @@ const SettingsPage = () => {
               <Input value={newType.label} onChange={(e) => setNewType({ ...newType, label: e.target.value })} placeholder="مثال: إجازة زواج" data-testid="new-leave-type-label" />
             </div>
           </div>
-          <div className="flex items-center justify-between gap-3 mb-4 p-3 bg-white/60 rounded-xl">
+          <div className="flex items-center justify-between gap-3 mb-3 p-3 bg-white/60 rounded-xl">
             <div>
               <Label className="font-semibold block text-sm">يتطلب مرفق</Label>
               <p className="text-xs text-slate-500">مثل عقد الزواج، شهادة الحج، إلخ</p>
             </div>
             <Switch checked={newType.requires_attachment} onCheckedChange={(v) => setNewType({ ...newType, requires_attachment: v })} data-testid="new-leave-type-requires-attachment" />
+          </div>
+          <div className="flex items-center justify-between gap-3 mb-4 p-3 bg-white/60 rounded-xl">
+            <div>
+              <Label className="font-semibold block text-sm">يُخصم من الرصيد</Label>
+              <p className="text-xs text-slate-500">أوقفه لكي لا يُحتسب هذا النوع من الرصيد السنوي (مثل الواجب الرسمي)</p>
+            </div>
+            <Switch checked={newType.deducts_from_balance} onCheckedChange={(v) => setNewType({ ...newType, deducts_from_balance: v })} data-testid="new-leave-type-deducts" />
           </div>
           <Button onClick={addLeaveType} disabled={addingType || !newType.name.trim()} className="bg-primary hover:bg-primary-hover w-full" data-testid="add-leave-type-button">
             <Plus className="ms-2" size={16} /> {addingType ? 'جاري الإضافة...' : 'إضافة النوع الجديد'}

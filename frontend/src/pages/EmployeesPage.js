@@ -23,7 +23,8 @@ const EmployeesPage = () => {
   const [newEmployee, setNewEmployee] = useState({
     full_name: '', employee_number: '', email: '', password: '',
     role: 'موظف', work_type: 'صباحي',
-    department_id: '', section_id: '', direct_manager_id: ''
+    department_id: '', section_id: '', direct_manager_id: '',
+    initial_annual_balance: 0
   });
 
   useEffect(() => { fetchAll(); }, []);
@@ -60,7 +61,8 @@ const EmployeesPage = () => {
       setNewEmployee({
         full_name: '', employee_number: '', email: '', password: '',
         role: 'موظف', work_type: 'صباحي',
-        department_id: '', section_id: '', direct_manager_id: ''
+        department_id: '', section_id: '', direct_manager_id: '',
+        initial_annual_balance: 0
       });
       fetchAll();
     } catch (error) {
@@ -205,6 +207,18 @@ const EmployeesPage = () => {
                       </SelectContent>
                     </Select>
                   </div>
+                  <div>
+                    <Label className="font-semibold mb-2 block">رصيد الإجازة الابتدائي (بالأيام)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={newEmployee.initial_annual_balance}
+                      onChange={(e) => setNewEmployee({ ...newEmployee, initial_annual_balance: parseInt(e.target.value || '0', 10) })}
+                      data-testid="employee-initial-balance-input"
+                      placeholder="0"
+                    />
+                    <p className="text-xs text-slate-500 mt-1">يُضاف 3 أيام تلقائياً كل شهر، وتُخصم الإجازات المعتمدة</p>
+                  </div>
                   <div className="flex gap-3 justify-end pt-4">
                     <Button type="button" variant="outline" onClick={() => setShowAddDialog(false)}>إلغاء</Button>
                     <Button type="submit" disabled={submitting} className="bg-primary hover:bg-primary-hover" data-testid="submit-add-employee">
@@ -267,6 +281,7 @@ const EmployeesPage = () => {
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">البريد</th>
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">الدور</th>
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">نوع العمل</th>
+                  <th className="text-right py-3 px-4 font-semibold text-slate-700">رصيد الإجازة</th>
                   <th className="text-right py-3 px-4 font-semibold text-slate-700">الحالة</th>
                 </tr>
               </thead>
@@ -280,6 +295,9 @@ const EmployeesPage = () => {
                       <span className="px-3 py-1 bg-primary/10 text-primary rounded-full text-xs font-semibold">{employee.role}</span>
                     </td>
                     <td className="py-3 px-4 text-slate-700">{employee.work_type}</td>
+                    <td className="py-3 px-4">
+                      <span className="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full text-xs font-bold" data-testid={`employee-balance-${employee.id}`}>{employee.leave_balances?.annual ?? 0} يوم</span>
+                    </td>
                     <td className="py-3 px-4">
                       <span className={`px-3 py-1 rounded-full text-xs font-semibold ${employee.is_active ? 'bg-success/10 text-success' : 'bg-slate-200 text-slate-600'}`}>
                         {employee.is_active ? 'نشط' : 'غير نشط'}
