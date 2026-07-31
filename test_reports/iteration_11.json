@@ -1,0 +1,26 @@
+{
+  "summary": "100% PASS — E2E UI validation of per-department 'skip_senior_stage' setting on GCAAN Leave Management. Full flow executed via preview URL: (1) admin logged in, created dept 'قسم مباشر UI' via /organization with dept-skip-senior switch ON; success toast 'تمت إضافة القسم' shown; new dept id=01fa3bc7-7d8a-4fe2-92b0-f6d640c37055 rendered with green chip [data-testid=chip-skip-senior-01fa3bc7-...] text 'لا تحتاج الإدارة العليا'. (2) Added ui_mgr (رئيس_قسم, 30-day balance) and ui_emp (موظف, initial_annual_balance=40, direct_manager=مدير UI) via /employees. (3) ui_emp submitted a 20-day annual leave (2026-12-01→2026-12-20, 'دورة طويلة') — my-leave card visible. (4) CORE PROOF: ui_mgr logged in, clicked موافقة on approve-button-<id> → status flipped DIRECTLY from قيد_الانتظار → موافقة_نهائية (green badge 'موافق'); timeline event shows 'موافقة (موافقة نهائية) — مدير UI (رئيس قسم)'; API confirms status=موافقة_نهائية with single approvals[] entry role=رئيس_قسم new_status=موافقة_نهائية — NO موافقة_القسم intermediate stage. Skip-senior logic works for a >14-day leave that would normally require إدارة عليا. (5) ui_emp dashboard shows annual balance dropped 40 → 20 with سجل الخصومات entry '-20 يوم'. (6) BONUS: admin opened settings-department-<id> dialog, toggled edit-skip-senior OFF (aria-checked true→false), saved, reloaded — chip disappeared from row (verified via query_selector = None). (7) Arabic RTL rendered correctly across all screens; zero application console errors (only two benign 'ResizeObserver loop' dev-overlay warnings on my-leaves after submit — CRA/Radix known noise, not a functional issue).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "OrganizationPage add-department dialog", "issues": ["Radix DialogContent missing aria-describedby / Description — console warning: 'Missing Description or aria-describedby={undefined} for {DialogContent}'. Purely a11y warning, not blocking."]},
+      {"screen": "MyLeavesPage after submit", "issues": ["Benign ResizeObserver loop dev-overlay warning fires after successful leave submission. No functional impact but pollutes CRA runtime-error overlay in dev. Consider debouncing the layout that triggers it or suppressing via window.__REACT_ERROR_OVERLAY__ ignore rules."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "OrganizationPage dialogs are missing <DialogDescription>; Radix logs a11y warnings on every open. Adds noise to console — trivial fix: add a short <DialogDescription> or aria-describedby to each DialogContent.",
+    "MyLeavesPage / LeaveRequestForm triggers ResizeObserver loop warning post-submit, likely from the toast + form auto-resize. Not a bug but should be silenced for cleaner runtime overlay."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A", "frontend": "100%"},
+  "test_credentials": "admin/Admin@123 ; ui_mgr/Pass@123 (رئيس_قسم, dept قسم مباشر UI) ; ui_emp/Pass@123 (موظف, initial_annual_balance=40, direct_manager=ui_mgr). Prior iter-10 users (qa_mgr / qa_adm / qa_emp) still exist.",
+  "seed_data_creation": "Created department 'قسم مباشر UI' id=01fa3bc7-7d8a-4fe2-92b0-f6d640c37055 (skip_senior_stage toggled ON then OFF as part of bonus test — final state = OFF, chip hidden). Created employees ui_mgr (id 4c815d9a-11a8-4313-b85b-5e7ffb3aa0c4, رقم 0007) and ui_emp (رقم 0008). Created & final-approved leave request id=60645643-6a0e-499f-b123-9e9ba5b07cf0 (سنوية, 2026-12-01→2026-12-20, 20 days, status=موافقة_نهائية).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "skip_senior_stage feature fully verified end-to-end in UI. Selectors used: add-department-button, department-name-input, dept-skip-senior, submit-department-button, chip-skip-senior-<id>, settings-department-<id>, edit-skip-senior. Approve/reject work through approve-button-<requestId>. To re-run without pollution, delete dept 01fa3bc7-... and the two ui_* employees. Note: fresh-DB assumption in problem statement was inaccurate — DB already contained iter-10 قسم QA seed data; this had zero effect on the test as new dept was isolated. NOTE: Radix Select does NOT expose data-value on [role=option]; use exact-name matching (get_by_role('option', name=...)) when selecting from shadcn Select dropdowns.",
+  "rca of the issue": "N/A — feature works exactly as designed. Skip_senior_stage=true correctly short-circuits department-manager approval to APPROVED_FINAL (موافقة_نهائية) even for a 20-day leave that would otherwise escalate to إدارة عليا."
+}
