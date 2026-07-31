@@ -202,7 +202,19 @@ const LeaveRequestsPage = () => {
                       {request.employee_name}
                     </h3>
                     <p className="text-sm text-slate-600 mb-2">{request.leave_type}</p>
-                    {getStatusBadge(request.status)}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {getStatusBadge(request.status)}
+                      {request.submitted_by_role && (
+                        <span
+                          className="px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20 w-fit"
+                          data-testid={`submitted-by-${request.id}`}
+                          title="من قدّم هذا الطلب نيابة عن الموظف"
+                        >
+                          قُدِّم بواسطة: مكتب {String(request.submitted_by_role).replace('_', ' ')}
+                          {request.submitted_by_name ? ` (${request.submitted_by_name})` : ''}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 

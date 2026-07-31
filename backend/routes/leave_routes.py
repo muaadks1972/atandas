@@ -403,7 +403,12 @@ async def get_leave_requests(
         if req.get("approved_by"):
             approver = await db.users.find_one({"id": req["approved_by"]}, {"_id": 0, "full_name": 1})
             approver_name = approver["full_name"] if approver else None
-        
+
+        submitted_by_name = None
+        if req.get("submitted_by"):
+            sub = await db.users.find_one({"id": req["submitted_by"]}, {"_id": 0, "full_name": 1})
+            submitted_by_name = sub["full_name"] if sub else None
+
         result.append(LeaveRequestResponse(
             id=req["id"],
             employee_id=req["employee_id"],
@@ -418,6 +423,9 @@ async def get_leave_requests(
             destination=req.get("destination"),
             attachment_url=req.get("attachment_url"),
             status=req["status"],
+            submitted_by=req.get("submitted_by"),
+            submitted_by_name=submitted_by_name,
+            submitted_by_role=req.get("submitted_by_role"),
             approved_by=req.get("approved_by"),
             approver_name=approver_name,
             rejection_reason=req.get("rejection_reason"),

@@ -156,6 +156,11 @@
 - ✅ **Sidebar**: New nav item "تقديم إجازة لموظفين" visible only to إدارية_شعبة / إدارية_قسم / إدارة_عليا / مدير_نظام. Dashboard + attendance + change-password + notifications also enabled for the two new roles.
 - ✅ **Verified via curl**: admin-office submits for 2 employees (success 2/2); employee attempts endpoint → 403 with Arabic message; department manager sees both PENDING; manager approves → APPROVED_FINAL, employee balance 30 → 29; bulk 5-hour early departure also submits successfully for both employees.
 
+### Iteration 21 (2026-07-31) - Submitted-by chip on leave requests
+- ✅ **Backend `LeaveRequestResponse`**: exposes `submitted_by`, `submitted_by_role`, `submitted_by_name`. `get_leave_requests` now enriches each row by looking up the submitter's full name from `db.users`.
+- ✅ **Frontend `LeaveRequestsPage`**: each request card shows a new chip beside the status badge — "قُدِّم بواسطة: مكتب <الدور> (<الاسم>)" — visible only when the leave was created via the admin-office `submit-for` endpoint. Self-submitted requests render exactly as before (no extra chip).
+- ✅ **Verified via curl**: created one admin-office request + one self request; manager list shows the admin one with `submitted_by_role='إدارية_قسم'` and `submitted_by_name='إدارية القسم'`, the self one with `submitted_by_role=None`.
+
 ## Test Credentials
 - Admin: `admin` / `Admin@123` (see `/app/memory/test_credentials.md`)
 
