@@ -190,6 +190,16 @@ const DashboardPage = () => {
               <p className="text-xs text-slate-500 mt-1">إجازات • حضور • مغادرات مبكرة</p>
             </a>
           )}
+          {['رئيس_شعبة','رئيس_قسم','إدارة_عليا','إدارية_شعبة','إدارية_قسم'].includes(user?.role) && (
+            <a
+              href="/department-manage"
+              className="p-4 bg-indigo-50 rounded-2xl border border-indigo-200 hover:bg-indigo-100 transition-colors text-center"
+              data-testid="quick-action-manage-unit"
+            >
+              <p className="font-semibold text-indigo-700">إدارة الوحدة</p>
+              <p className="text-xs text-slate-500 mt-1">موظفو القسم / الشعبة وطلباتهم</p>
+            </a>
+          )}
           {['إدارية_شعبة','إدارية_قسم','إدارة_عليا','مدير_نظام'].includes(user?.role) && (
             <a
               href="/submit-leave"

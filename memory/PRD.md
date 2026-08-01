@@ -180,6 +180,9 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 28 (2026-08-01) - Manage-unit tile on admin-office dashboard
+- ✅ **Added `quick-action-manage-unit` tile** on Dashboard for admin-office roles (رئيس_شعبة / رئيس_قسم / إدارة_عليا / إدارية_شعبة / إدارية_قسم). Indigo-styled card linking to `/department-manage` with subtitle "موظفو القسم / الشعبة وطلباتهم". Together with the existing `quick-action-reports` (primary) and `quick-action-submit-leave` (emerald) tiles, admin-office users now land straight onto their three core screens without hunting the sidebar. Verified via Playwright: qa_adm dashboard renders all three tiles (reports=1, manage-unit=1, submit=1).
+
 ### Iteration 27 (2026-08-01) - Reports on Dept/Section-Admin dashboards + scope fixes
 - ✅ **Dashboard KPIs scoped** for `إدارية_قسم` (DEPARTMENT_ADMIN) and `إدارية_شعبة` (SECTION_ADMIN): `total_employees`, `employees_on_leave`, `pending_requests`, `approved_today`, `rejected_today` are now filtered to their department/section only. Verified via curl — qa_adm sees `total_employees=3` (only قسم QA) instead of the previous 11 (global count).
 - ✅ **New quick-action tiles on Dashboard** for admin-office roles:
