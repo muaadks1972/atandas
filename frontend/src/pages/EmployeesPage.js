@@ -271,7 +271,7 @@ const EmployeesPage = () => {
                         <SelectTrigger data-testid="employee-section-select"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="none">بدون شعبة</SelectItem>
-                          {filteredSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name_ar}</SelectItem>)}
+                          {filteredSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name_ar}{!s.department_id ? ' — شعبة راسية' : ''}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </div>
@@ -481,7 +481,7 @@ const EmployeesPage = () => {
                     <SelectTrigger data-testid="edit-employee-section-select"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">بدون شعبة</SelectItem>
-                      {editingFilteredSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name_ar}</SelectItem>)}
+                      {editingFilteredSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name_ar}{!s.department_id ? ' — شعبة راسية' : ''}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>

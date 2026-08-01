@@ -153,7 +153,7 @@ const AdminSubmitLeavePage = () => {
                   <SelectTrigger data-testid="filter-section"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">كل الشعب</SelectItem>
-                    {filteredSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name_ar}</SelectItem>)}
+                    {filteredSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name_ar}{!s.department_id ? ' — شعبة راسية' : ''}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -193,8 +193,19 @@ const AdminSubmitLeavePage = () => {
                     {isSel ? <CheckSquare className="text-primary flex-shrink-0" size={20} /> : <Square className="text-slate-400 flex-shrink-0" size={20} />}
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">{e.full_name}</p>
-                      <p className="text-xs text-slate-500 truncate">
-                        {e.employee_number} • {dept?.name_ar || 'بدون قسم'}{sec ? ` • ${sec.name_ar}` : ''}
+                      <p className="text-xs text-slate-500 truncate flex items-center gap-1 flex-wrap">
+                        <span>{e.employee_number}</span>
+                        <span>•</span>
+                        <span>{dept?.name_ar || 'بدون قسم'}</span>
+                        {sec && (
+                          <>
+                            <span>•</span>
+                            <span>{sec.name_ar}</span>
+                            {!sec.department_id && (
+                              <span className="ms-1 px-1.5 rounded-full text-[10px] bg-secondary/10 text-secondary border border-secondary/30 font-bold">شعبة راسية</span>
+                            )}
+                          </>
+                        )}
                       </p>
                     </div>
                     <span className="text-xs text-slate-500 bg-slate-100 dark:bg-slate-800 rounded-full px-2 py-0.5">رصيد: {e.leave_balances?.annual ?? 0}</span>
