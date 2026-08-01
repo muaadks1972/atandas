@@ -1,7 +1,6 @@
 /* Service worker for GCAAN Leave Management System */
-const CACHE_NAME = 'gcaan-v1';
+const CACHE_NAME = 'gcaan-v3';
 const CORE_ASSETS = [
-  '/',
   '/manifest.json',
   '/logo.jpg',
   '/logo192.png',
@@ -16,6 +15,12 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((names) => Promise.all(
@@ -24,23 +29,24 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-first for API + navigation, cache-first for static assets
+// Network-first for HTML / JS / CSS (so users always get latest code).
+// Cache-first only for images / static assets that rarely change.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // API and auth traffic: always go to network (no cache) so data is fresh
+  // API traffic: always network, no cache.
   if (url.pathname.startsWith('/api/')) return;
 
-  if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req).catch(() => caches.match('/')).then((r) => r || fetch(req))
-    );
+  // HTML navigation + JS/CSS bundles: network-first, no fallback to stale index.html
+  const dest = req.destination;
+  if (req.mode === 'navigate' || dest === 'document' || dest === 'script' || dest === 'style') {
+    event.respondWith(fetch(req).catch(() => caches.match(req)));
     return;
   }
 
-  // Static assets: cache-first
+  // Everything else (images/fonts): cache-first.
   event.respondWith(
     caches.match(req).then((cached) => cached || fetch(req).then((res) => {
       if (res && res.status === 200 && res.type === 'basic') {

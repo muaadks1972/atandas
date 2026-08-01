@@ -25,11 +25,34 @@
     
     <title>نظام إدارة الإجازات والزمنية</title>
     <script>
-      // Register service worker for PWA
+      // Register service worker for PWA with automatic update on new deploy
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('%PUBLIC_URL%/sw.js').catch(function (e) {
+          navigator.serviceWorker.register('%PUBLIC_URL%/sw.js').then(function (reg) {
+            // Check for a new SW every time the page loads.
+            reg.update().catch(function () {});
+            // If a new SW is waiting, tell it to skip waiting immediately.
+            if (reg.waiting) {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            }
+            reg.addEventListener('updatefound', function () {
+              var installing = reg.installing;
+              if (!installing) return;
+              installing.addEventListener('statechange', function () {
+                if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                  installing.postMessage({ type: 'SKIP_WAITING' });
+                }
+              });
+            });
+          }).catch(function (e) {
             console.warn('SW registration failed:', e);
+          });
+          // When the controlling SW changes, reload the page so users get new UI immediately.
+          var refreshing = false;
+          navigator.serviceWorker.addEventListener('controllerchange', function () {
+            if (refreshing) return;
+            refreshing = true;
+            window.location.reload();
           });
         });
       }

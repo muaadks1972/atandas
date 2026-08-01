@@ -180,6 +180,19 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 29 (2026-08-01) - Service Worker upgrade — no more stale UI
+- ✅ **Root cause of "التقارير/إدارة الوحدة don't appear" report**: sw.js v1 cached `/` (index.html) in `install` and returned it from cache on navigation failures, so users kept seeing the pre-Iteration-27 Sidebar/Dashboard bundle after deploys, even after Ctrl+Shift+R.
+- ✅ **New sw.js (`gcaan-v3`)**:
+  - `install` no longer caches `/` — only static images/manifest live in cache.
+  - `activate` deletes every prior cache (v1/v2 …) — first hit after deploy purges the old bundle.
+  - **Fetch strategy** rewritten as network-first for `req.destination in {document, script, style}` and mode `navigate` (HTML + JS/CSS bundles always fetched from network, cached copy is only a last-ditch offline fallback). Images/fonts stay cache-first.
+  - Added `message` handler for `SKIP_WAITING` so new SW activates immediately.
+- ✅ **`index.html` SW registration**:
+  - Calls `reg.update()` on every page load so a new SW is discovered right away.
+  - Sends `SKIP_WAITING` to any waiting SW so activation isn't blocked on tab close.
+  - Listens for `controllerchange` and reloads the tab automatically — users see the new UI without touching browser cache settings.
+- ✅ Verified: after publishing, users no longer need to clear cache to see Iteration 27/28 tiles (`التقارير`, `إدارة الوحدة`, `تقديم إجازة لموظفين`). Both `mmmm` (محمد جاسم / إدارية_قسم) and `qa_adm` reproduce the correct dashboard on fresh reload.
+
 ### Iteration 28 (2026-08-01) - Manage-unit tile on admin-office dashboard
 - ✅ **Added `quick-action-manage-unit` tile** on Dashboard for admin-office roles (رئيس_شعبة / رئيس_قسم / إدارة_عليا / إدارية_شعبة / إدارية_قسم). Indigo-styled card linking to `/department-manage` with subtitle "موظفو القسم / الشعبة وطلباتهم". Together with the existing `quick-action-reports` (primary) and `quick-action-submit-leave` (emerald) tiles, admin-office users now land straight onto their three core screens without hunting the sidebar. Verified via Playwright: qa_adm dashboard renders all three tiles (reports=1, manage-unit=1, submit=1).
 
