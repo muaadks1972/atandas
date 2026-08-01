@@ -135,7 +135,7 @@ api_router.include_router(settings_routes.router)
 
 app.include_router(api_router)
 
-app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+app.mount("/api/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 @app.middleware("http")
 async def db_session_middleware(request: Request, call_next):

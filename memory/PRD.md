@@ -180,6 +180,14 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 25 (2026-07-31) - Admin-office scope + attachment fix + reports access
+- ✅ **Fix: attachment white screen** — moved static uploads mount from `/uploads` → `/api/uploads` (ingress only routes `/api/*` to the backend). Updated `upload_attachment` to persist the new prefix. Verified: `curl /api/uploads/xxx` now returns the file with correct content-type instead of the SPA index.html.
+- ✅ **إدارة الوحدة**: removed from `مدير_نظام` sidebar and added to `إدارية_قسم` / `إدارية_شعبة`. الأدوار المسموح لها الآن: رئيس_شعبة، رئيس_قسم، إدارة_عليا، إدارية_قسم، إدارية_شعبة.
+- ✅ **Reports for admin offices**: `REPORT_ROLES` now includes `DEPARTMENT_ADMIN` and `SECTION_ADMIN`; sidebar link "التقارير" enabled for them. New helper `_scope_employee_ids(db, user)` returns the id list the caller may see. Applied to `_filter_leaves` (leaves report + CSV export), `early_departures`, and `early_departures/monthly`. ADMIN / SENIOR still see everything.
+- ✅ **Scoped visibility on leave list**: `GET /api/leave-requests` now also scopes `DEPARTMENT_ADMIN` (their dept) and `SECTION_ADMIN` (their section, fallback dept). Was already correct for the manager roles.
+- ✅ **Early departure via submit-for** — confirmed working: `qa_adm` submits `{leave_type: مغادرة_مبكرة, hours: 3}` for their employee and gets `created_ids: [...]` back.
+- ✅ **Verified via curl**: `/api/uploads/xxx` serves file; `ui_mgr` reports total = 1 (only their dept); `qa_adm` employees list = 3 (only their dept); `qa_adm` reports total = 0 (no leaves in their dept yet); early-departure submit-for succeeds.
+
 ## Test Credentials
 - Admin: `admin` / `Admin@123` (see `/app/memory/test_credentials.md`)
 - QA (kept from iter 9): `qa_mgr / qa_adm / qa_emp` — all `Pass@123`, in "قسم QA"

@@ -348,7 +348,7 @@ async def upload_attachment(
         buffer.write(contents)
     
     # If this was pending_attachment (official duty), promote to PENDING and notify manager
-    update_fields = {"attachment_url": f"/uploads/{file_name}"}
+    update_fields = {"attachment_url": f"/api/uploads/{file_name}"}
     if leave_req.get("status") == LeaveStatus.PENDING_ATTACHMENT.value:
         update_fields["status"] = LeaveStatus.PENDING.value
         update_fields["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -366,7 +366,7 @@ async def upload_attachment(
     
     await db.leave_requests.update_one({"id": request_id}, {"$set": update_fields})
     
-    return {"message": "تم رفع المرفق بنجاح", "file_url": f"/uploads/{file_name}"}
+    return {"message": "تم رفع المرفق بنجاح", "file_url": f"/api/uploads/{file_name}"}
 
 @router.get("", response_model=List[LeaveRequestResponse])
 async def get_leave_requests(
@@ -380,12 +380,12 @@ async def get_leave_requests(
     
     if user.role == UserRole.EMPLOYEE:
         query["employee_id"] = user.id
-    elif user.role == UserRole.SECTION_MANAGER:
-        section_employees = await db.users.find({"section_id": user.section_id}, {"_id": 0, "id": 1}).to_list(None)
+    elif user.role in (UserRole.SECTION_MANAGER, UserRole.SECTION_ADMIN):
+        section_employees = await db.users.find({"section_id": user.section_id}, {"_id": 0, "id": 1}).to_list(None) if user.section_id else []
         employee_ids = [emp["id"] for emp in section_employees]
         query["employee_id"] = {"$in": employee_ids}
-    elif user.role == UserRole.DEPARTMENT_MANAGER:
-        dept_employees = await db.users.find({"department_id": user.department_id}, {"_id": 0, "id": 1}).to_list(None)
+    elif user.role in (UserRole.DEPARTMENT_MANAGER, UserRole.DEPARTMENT_ADMIN):
+        dept_employees = await db.users.find({"department_id": user.department_id}, {"_id": 0, "id": 1}).to_list(None) if user.department_id else []
         employee_ids = [emp["id"] for emp in dept_employees]
         query["employee_id"] = {"$in": employee_ids}
     elif user.role in (UserRole.SENIOR_MANAGEMENT, UserRole.ADMIN):

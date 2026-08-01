@@ -19,12 +19,45 @@ from bidi.algorithm import get_display
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
-REPORT_ROLES = [UserRole.ADMIN, UserRole.SENIOR_MANAGEMENT, UserRole.DEPARTMENT_MANAGER, UserRole.SECTION_MANAGER]
+REPORT_ROLES = [
+    UserRole.ADMIN,
+    UserRole.SENIOR_MANAGEMENT,
+    UserRole.DEPARTMENT_MANAGER,
+    UserRole.SECTION_MANAGER,
+    UserRole.DEPARTMENT_ADMIN,
+    UserRole.SECTION_ADMIN,
+]
 
-async def _filter_leaves(db, employee_id, start_date, end_date, status):
+
+async def _scope_employee_ids(db, user):
+    """Return the list of employee ids the caller may include in reports.
+    - ADMIN / SENIOR_MANAGEMENT: None (no filter -> all)
+    - DEPARTMENT_MANAGER / DEPARTMENT_ADMIN: employees of their department
+    - SECTION_MANAGER / SECTION_ADMIN: employees of their section (fallback to department)
+    """
+    if user.role in (UserRole.ADMIN, UserRole.SENIOR_MANAGEMENT):
+        return None
+    query = {}
+    if user.role in (UserRole.DEPARTMENT_MANAGER, UserRole.DEPARTMENT_ADMIN) and user.department_id:
+        query["department_id"] = user.department_id
+    elif user.role in (UserRole.SECTION_MANAGER, UserRole.SECTION_ADMIN):
+        if user.section_id:
+            query["section_id"] = user.section_id
+        elif user.department_id:
+            query["department_id"] = user.department_id
+        else:
+            return []
+    else:
+        return []
+    docs = await db.users.find(query, {"_id": 0, "id": 1}).to_list(None)
+    return [d["id"] for d in docs]
+
+async def _filter_leaves(db, employee_id, start_date, end_date, status, scoped_ids=None):
     query = {}
     if employee_id:
         query["employee_id"] = employee_id
+    elif scoped_ids is not None:
+        query["employee_id"] = {"$in": scoped_ids}
     if status:
         query["status"] = status
     if start_date:
@@ -51,7 +84,8 @@ async def get_leaves_report(
     user = await get_current_user(request)
     if user.role not in REPORT_ROLES:
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية عرض التقارير")
-    leaves = await _filter_leaves(db, employee_id, start_date, end_date, status)
+    scoped_ids = await _scope_employee_ids(db, user)
+    leaves = await _filter_leaves(db, employee_id, start_date, end_date, status, scoped_ids)
     return {"total": len(leaves), "leaves": leaves}
 
 @router.get("/leaves/export/csv")
@@ -60,7 +94,8 @@ async def export_csv(request: Request, employee_id: Optional[str] = None, start_
     user = await get_current_user(request)
     if user.role not in REPORT_ROLES:
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
-    leaves = await _filter_leaves(db, employee_id, start_date, end_date, status)
+    scoped_ids = await _scope_employee_ids(db, user)
+    leaves = await _filter_leaves(db, employee_id, start_date, end_date, status, scoped_ids)
     
     output = io.StringIO()
     output.write('\ufeff')
@@ -522,6 +557,9 @@ async def early_departures(request: Request, start_date: Optional[str] = None, e
     if user.role not in REPORT_ROLES:
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
     query = {"leave_type": "مغادرة_مبكرة"}
+    scoped_ids = await _scope_employee_ids(db, user)
+    if scoped_ids is not None:
+        query["employee_id"] = {"$in": scoped_ids}
     if start_date:
         query["start_date"] = {"$gte": start_date}
     if end_date:
