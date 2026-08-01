@@ -250,7 +250,11 @@ async def monthly_attendance(request: Request, month: Optional[str] = None):
     if not month:
         month = datetime.now().strftime("%Y-%m")
     prefix = month
-    records = await db.attendance.find({"date": {"$regex": f"^{prefix}"}}, {"_id": 0}).sort("date", 1).to_list(None)
+    scoped_ids = await _scope_employee_ids(db, user)
+    att_query = {"date": {"$regex": f"^{prefix}"}}
+    if scoped_ids is not None:
+        att_query["employee_id"] = {"$in": scoped_ids}
+    records = await db.attendance.find(att_query, {"_id": 0}).sort("date", 1).to_list(None)
     # Enrich with employee info
     employees = {}
     for r in records:
@@ -419,13 +423,16 @@ async def export_pdf(request: Request, employee_id: Optional[str] = None, start_
 # NEW REPORTS: department leaves, early departures, export-all, backup/restore
 # ============================================================
 
-async def _leaves_by_department(db, month: Optional[str]):
+async def _leaves_by_department(db, month: Optional[str], scoped_ids=None):
     """Aggregate leaves grouped by department for the given month (YYYY-MM)."""
     if not month:
         month = datetime.now().strftime("%Y-%m")
     prefix = month
+    leave_query = {"start_date": {"$regex": f"^{prefix}"}}
+    if scoped_ids is not None:
+        leave_query["employee_id"] = {"$in": scoped_ids}
     leaves = await db.leave_requests.find(
-        {"start_date": {"$regex": f"^{prefix}"}},
+        leave_query,
         {"_id": 0}
     ).sort("start_date", 1).to_list(None)
 
@@ -482,7 +489,8 @@ async def leaves_by_department(request: Request, month: Optional[str] = None):
     user = await get_current_user(request)
     if user.role not in REPORT_ROLES:
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
-    return await _leaves_by_department(db, month)
+    scoped_ids = await _scope_employee_ids(db, user)
+    return await _leaves_by_department(db, month, scoped_ids)
 
 
 @router.get("/leaves/by-department/pdf")
@@ -491,7 +499,8 @@ async def leaves_by_department_pdf(request: Request, month: Optional[str] = None
     user = await get_current_user(request)
     if user.role not in REPORT_ROLES:
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
-    data = await _leaves_by_department(db, month)
+    scoped_ids = await _scope_employee_ids(db, user)
+    data = await _leaves_by_department(db, month, scoped_ids)
     if not month:
         month = data["month"]
 

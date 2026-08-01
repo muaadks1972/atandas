@@ -180,6 +180,26 @@ const DashboardPage = () => {
           >
             <p className="font-semibold text-slate-900">عرض الطلبات</p>
           </a>
+          {['رئيس_شعبة','رئيس_قسم','إدارة_عليا','مدير_نظام','إدارية_شعبة','إدارية_قسم'].includes(user?.role) && (
+            <a
+              href="/reports"
+              className="p-4 bg-primary/10 rounded-2xl border border-primary/30 hover:bg-primary/20 transition-colors text-center"
+              data-testid="quick-action-reports"
+            >
+              <p className="font-semibold text-primary">التقارير</p>
+              <p className="text-xs text-slate-500 mt-1">إجازات • حضور • مغادرات مبكرة</p>
+            </a>
+          )}
+          {['إدارية_شعبة','إدارية_قسم','إدارة_عليا','مدير_نظام'].includes(user?.role) && (
+            <a
+              href="/submit-leave"
+              className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 hover:bg-emerald-100 transition-colors text-center"
+              data-testid="quick-action-submit-leave"
+            >
+              <p className="font-semibold text-emerald-700">تقديم إجازة لموظفين</p>
+              <p className="text-xs text-slate-500 mt-1">تقديم فردي أو جماعي</p>
+            </a>
+          )}
           <a
             href="/notifications"
             className="p-4 bg-white/60 rounded-2xl border border-white/50 hover:bg-white/80 transition-colors text-center"

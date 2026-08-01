@@ -13,16 +13,27 @@ async def get_dashboard_kpis(
     user = await get_current_user(request)
     
     query = {}
-    if user.role == UserRole.SECTION_MANAGER:
-        section_employees = await db.users.find({"section_id": user.section_id}, {"_id": 0, "id": 1}).to_list(None)
-        employee_ids = [emp["id"] for emp in section_employees]
+    scope_employee_query = None
+    if user.role in (UserRole.SECTION_MANAGER, UserRole.SECTION_ADMIN):
+        if user.section_id:
+            scope_employee_query = {"section_id": user.section_id}
+        elif user.department_id:
+            scope_employee_query = {"department_id": user.department_id}
+        else:
+            scope_employee_query = {"id": "__none__"}
+    elif user.role in (UserRole.DEPARTMENT_MANAGER, UserRole.DEPARTMENT_ADMIN):
+        if user.department_id:
+            scope_employee_query = {"department_id": user.department_id}
+        else:
+            scope_employee_query = {"id": "__none__"}
+
+    if scope_employee_query is not None:
+        scoped = await db.users.find(scope_employee_query, {"_id": 0, "id": 1}).to_list(None)
+        employee_ids = [emp["id"] for emp in scoped]
         query["employee_id"] = {"$in": employee_ids}
-    elif user.role == UserRole.DEPARTMENT_MANAGER:
-        dept_employees = await db.users.find({"department_id": user.department_id}, {"_id": 0, "id": 1}).to_list(None)
-        employee_ids = [emp["id"] for emp in dept_employees]
-        query["employee_id"] = {"$in": employee_ids}
-    
-    total_employees = await db.users.count_documents({"is_active": True})
+        total_employees = await db.users.count_documents({**scope_employee_query, "is_active": True})
+    else:
+        total_employees = await db.users.count_documents({"is_active": True})
     
     today = datetime.now(timezone.utc).date().isoformat()
     employees_on_leave = await db.leave_requests.count_documents({

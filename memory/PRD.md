@@ -180,6 +180,13 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 27 (2026-08-01) - Reports on Dept/Section-Admin dashboards + scope fixes
+- ✅ **Dashboard KPIs scoped** for `إدارية_قسم` (DEPARTMENT_ADMIN) and `إدارية_شعبة` (SECTION_ADMIN): `total_employees`, `employees_on_leave`, `pending_requests`, `approved_today`, `rejected_today` are now filtered to their department/section only. Verified via curl — qa_adm sees `total_employees=3` (only قسم QA) instead of the previous 11 (global count).
+- ✅ **New quick-action tiles on Dashboard** for admin-office roles:
+  - `quick-action-reports` → `/reports` (with subtitle "إجازات • حضور • مغادرات مبكرة") — visible to رئيس_شعبة / رئيس_قسم / إدارة_عليا / مدير_نظام / إدارية_شعبة / إدارية_قسم.
+  - `quick-action-submit-leave` → `/submit-leave` — visible to إدارية_شعبة / إدارية_قسم / إدارة_عليا / مدير_نظام.
+- ✅ **Report endpoints scoped**: `GET /api/reports/attendance/monthly(/pdf)` and `GET /api/reports/leaves/by-department(/pdf)` now honour `_scope_employee_ids(db, user)` — DEPARTMENT_ADMIN sees only their department's attendance/leaves, SECTION_ADMIN sees only their section (fallback to dept). ADMIN / SENIOR keep global view. Verified via curl (qa_adm attendance total_records=1, by-department groups=0 for months with no dept leaves).
+
 ### Iteration 26 (2026-08-01) - Independent-section suffix verified in EmployeesPage dropdowns
 - ✅ **Verified**: Both add-employee dialog (line 274) and edit-employee dialog (line 484) of `EmployeesPage.js` render independent sections (department_id null) with the ` — شعبة راسية` suffix appended after `s.name_ar`. Regular department-owned sections render name only.
 - ✅ **Screenshot-tool verification** (playwright): after admin login, add-dialog with department='بدون قسم' → section select options = `['بدون شعبة', 'شعبة تدقيق — شعبة راسية', 'شعبة تدقيق مستقلة — شعبة راسية']`; edit-dialog after switching department to 'بدون قسم' produced the identical list. iteration_12 report's medium-priority UI bug is now fully resolved.
