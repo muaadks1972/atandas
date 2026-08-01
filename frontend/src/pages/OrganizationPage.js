@@ -338,6 +338,7 @@ const OrganizationPage = () => {
                 <div className="flex items-center gap-2 flex-wrap">
                   <GitBranch className="text-secondary" size={16} />
                   <span className="font-semibold text-slate-800">{sec.name_ar}</span>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] bg-secondary/10 text-secondary border border-secondary/30 font-bold" data-testid={`chip-raasiya-${sec.id}`}>شعبة راسية</span>
                   {sec.skip_senior_stage && (
                     <span className="px-2 py-0.5 rounded-full text-[11px] bg-emerald-100 text-emerald-800 font-semibold">لا تحتاج الإدارة العليا</span>
                   )}

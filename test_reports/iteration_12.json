@@ -1,0 +1,38 @@
+{
+  "summary": "Focused UI validation of 3 features in GCAAN Leave Management. RESULTS: (1) AttachmentPreview: PASS for NEW uploads via /api/leave-requests/{id}/upload — stored attachment_url='/api/uploads/<id>.png', modal renders <img> with naturalWidth/Height=1 (real PNG). Verified backend /api/uploads/ serves application/pdf 200. HOWEVER pre-existing legacy leaves still contain '/uploads/...' (without /api prefix) — those return HTML 200 via CRA (index.html) → iframe blank white. Confirmed by curling: /uploads/xxx.pdf → text/html 2238b vs /api/uploads/xxx.pdf → application/pdf 70KB. Legacy data migration missing but new fix is correct. (2) Reports scope for qa_adm: PASS — filter-employee-select dropdown showed exactly ['كل الموظفين','رئيس قسم QA','إدارية قسم QA','موظف QA'] — only قسم QA staff. (3) شعبة راسية chip on /organization: PASS — created 'شعبة تدقيق' (id=f72463ff-8f2a-4b1d-9187-2b62a2d628c1) as independent section, gold chip data-testid='chip-raasiya-f72463ff-...' with text 'شعبة راسية' rendered in الشعب المستقلة card. (4) FAIL — Employees add-dialog section dropdown [data-testid='employee-section-select'] shows independent section as plain 'شعبة تدقيق' with NO ' — شعبة راسية' suffix. Code at /app/frontend/src/pages/EmployeesPage.js line 274 renders {s.name_ar} only; missing conditional suffix for sections where !s.department_id. Same likely for edit-employee-section-select (line 481). (5) AdminSubmitLeavePage: only one employee-row rendered (موظف QA, قسم QA — regular dept) — no independent-section employee exists so gold-chip sub-check is not exercisable (spec allowed skip). Health: PWA manifest.json=200, sw.js=200, Arabic RTL rendered correctly across all screens, no 5xx observed, only benign 404s (favicon-related).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/uploads/*", "issue": "Legacy attachment_url values in DB still point to /uploads/<file> (no /api prefix). Those requests hit CRA index.html (text/html 200) → AttachmentPreview iframe/img shows blank. Needs one-shot migration: UPDATE leave_requests SET attachment_url = REPLACE(attachment_url,'/uploads/','/api/uploads/') WHERE attachment_url LIKE '/uploads/%'."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "EmployeesPage add-employee dialog", "issue": "Section dropdown does NOT append ' — شعبة راسية' suffix to independent sections (sections with empty department_id). Currently shows plain name_ar only. Spec requires distinguishing suffix so admin can tell independent vs department-owned sections in the picker.", "selector": "[data-testid='employee-section-select'] [role='option']", "priority": "MEDIUM"},
+      {"component": "EmployeesPage edit-employee dialog", "issue": "Same missing suffix likely on edit-employee-section-select (line 481 uses same rendering pattern {s.name_ar}). Should be re-verified after fix.", "selector": "[data-testid='edit-employee-section-select'] [role='option']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Legacy attachment preview", "issue": "Old leave requests created before /api/uploads mount fix still resolve to CRA index.html — iframe shows fully blank white. AttachmentPreview component itself works correctly for new uploads.", "affected_selectors": ["[data-testid^='preview-my-attachment-']", "[data-testid^='preview-attachment-']"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Fix EmployeesPage.js line 274 (and 481) to append ' — شعبة راسية' when !s.department_id, e.g.: <SelectItem key={s.id} value={s.id}>{s.name_ar}{!s.department_id ? ' — شعبة راسية' : ''}</SelectItem>",
+    "Run a one-time DB migration to rewrite attachment_url values from '/uploads/...' to '/api/uploads/...' so legacy attachments render again (or add a fallback in AttachmentPreview to try /api/uploads if /uploads is HTML).",
+    "Optional: in AttachmentPreview, defensively rewrite url that starts with '/uploads/' → '/api/uploads/' before setting img/iframe src."
+  ],
+  "critical_code_review_comments": [
+    "leave_routes.py upload endpoint is POST /api/leave-requests/{id}/upload (not /attachment). Naming inconsistency across files may confuse frontend devs; consider aliasing.",
+    "AttachmentPreview.js should sanitize legacy '/uploads/' → '/api/uploads/' to protect against old DB rows.",
+    "EmployeesPage.js: the same section list rendering block is duplicated between add and edit dialogs (lines 274 and 481). Extract into a helper or component to avoid single-place fixes."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend-only per request)", "frontend": "75% (3 of 4 exercisable checks pass; 1 skipped as spec-permitted; 1 missing suffix fails)"},
+  "test_credentials": "admin/Admin@123 ; qa_adm/Pass@123 ; qa_emp/Pass@123",
+  "seed_data_creation": "Created independent section 'شعبة تدقيق' id=f72463ff-8f2a-4b1d-9187-2b62a2d628c1 (no department). Created leave request id=6ed46836-4342-4f8d-8247-40aee9e82770 for qa_emp (سنوية 2026-11-25, reason='مرفق اختبار') with PNG attachment /api/uploads/6ed46836-4342-4f8d-8247-40aee9e82770.png.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "After main agent fixes EmployeesPage suffix (line 274 + 481), retest by admin-login → /employees → إضافة موظف → القسم='بدون قسم' → open section select and verify 'شعبة تدقيق — شعبة راسية' appears. Also retest legacy attachment: after DB migration or AttachmentPreview fallback fix, open /my-leaves as admin and click preview on the older leaves (89e18386…, 5efa03d1…, 7ebf340b…) — iframe should now render the PDF, not white. New-upload path via /api/leave-requests/{id}/upload is already verified working. AdminSubmitLeavePage gold-chip subcheck could not be exercised because no employee is currently attached to an independent section; assign 'شعبة تدقيق' to some employee to make the case testable.",
+  "rca of the issue": "EmployeesPage suffix: template at line 274 renders only {s.name_ar} regardless of whether the section is independent; no conditional was added when the feature was implemented on OrganizationPage/AdminSubmitLeavePage. Legacy attachment blank screen: backend fix moved static mount from '/uploads' to '/api/uploads' and updated NEW attachment_url writes, but existing rows in Mongo still carry '/uploads/...' — the ingress routes non-/api paths to CRA which returns index.html HTML for a .pdf request, yielding a 200-but-blank iframe. Reproduction: curl -I <backend>/uploads/<any-id>.pdf → content-type: text/html; curl -I <backend>/api/uploads/<same>.pdf → content-type: application/pdf."
+}
