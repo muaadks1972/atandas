@@ -180,6 +180,13 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 30 (2026-08-01) - Full report scoping for admin-office roles
+- ✅ **Last remaining unscoped endpoint fixed**: `GET /api/reports/early-departures/monthly` was querying `db.leave_requests` globally regardless of caller. Now applies `_scope_employee_ids(db, user)` before the Mongo query, so DEPARTMENT_ADMIN sees only their department's early departures and SECTION_ADMIN only their section's.
+- ✅ **End-to-end verification for `mmmm` (محمد جاسم / إدارية_قسم / قسم QA)**:
+  - Reports filter employee-dropdown = 4 entries (قسم QA only) + "كل الموظفين". No employees from any other department.
+  - `/api/reports/leaves` → 1 leave, only موظف QA. `/api/reports/attendance/monthly` → 1 group, موظف QA. `/api/reports/leaves/by-department` → scoped. `/api/reports/early-departures(/monthly)` → scoped.
+- ✅ Scope helper is unchanged: `ADMIN` / `SENIOR_MANAGEMENT` continue to see all employees; `DEPARTMENT_MANAGER` / `DEPARTMENT_ADMIN` → their department; `SECTION_MANAGER` / `SECTION_ADMIN` → their section (fallback to department).
+
 ### Iteration 29 (2026-08-01) - Service Worker upgrade — no more stale UI
 - ✅ **Root cause of "التقارير/إدارة الوحدة don't appear" report**: sw.js v1 cached `/` (index.html) in `install` and returned it from cache on navigation failures, so users kept seeing the pre-Iteration-27 Sidebar/Dashboard bundle after deploys, even after Ctrl+Shift+R.
 - ✅ **New sw.js (`gcaan-v3`)**:

@@ -663,8 +663,12 @@ async def early_departures_monthly(request: Request, month: Optional[str] = None
     ym = month or datetime.now().strftime("%Y-%m")
     hours_per_day = await _get_hours_per_leave_day_for_report(db)
 
+    scoped_ids = await _scope_employee_ids(db, user)
+    ed_query = {"leave_type": "مغادرة_مبكرة", "start_date": {"$regex": f"^{ym}"}}
+    if scoped_ids is not None:
+        ed_query["employee_id"] = {"$in": scoped_ids}
     records = await db.leave_requests.find(
-        {"leave_type": "مغادرة_مبكرة", "start_date": {"$regex": f"^{ym}"}},
+        ed_query,
         {"_id": 0}
     ).sort("start_date", 1).to_list(None)
 
