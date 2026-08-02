@@ -180,6 +180,22 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 45 (2026-08-02) - Edit-Employee dialog parity with Add-Employee
+- ✅ **`EmployeeUpdate` widened** in `employee_routes.py` to also accept `phone`, `job_title`, `annual_balance`, `sick_balance`, `emergency_balance`. Balances are `$set` via `leave_balances.<field>` dot-notation, clamped to `max(0, int(...))`.
+- ✅ **Frontend `openEdit()`** now snapshots the full employee object: `phone`, `job_title`, `employee_number` (read-only), and `leave_balances.annual` — so every field the add-form sets is now editable.
+- ✅ **`handleUpdateEmployee()`** strips `employee_number` from the payload (it's immutable) and coerces `annual_balance` to a Number before PATCH.
+- ✅ **Dialog UI parity** with Add-Employee:
+  - Row 1: الاسم الكامل *، الرقم الوظيفي (disabled — shows current value like `00013`)
+  - Row 2: اسم المستخدم *، البريد الإلكتروني
+  - Row 3: **رقم الهاتف** (new, `dir="ltr"` for numeric legibility) + **المسمى الوظيفي** (new)
+  - Row 4: الدور *، نوع العمل *
+  - Row 5: الحالة، القسم
+  - Row 6: الشعبة + (below) المسؤول المباشر
+  - Row 7 (new): **رصيد الإجازات السنوية** — numeric input with the same helper text used in Add ("يُضاف 3 أيام تلقائياً كل شهر…")
+- ✅ **End-to-end verification**:
+  - `curl PATCH /api/employees/<mmmm-id>` with `{"phone":"07901234567","job_title":"مدقق","annual_balance":45}` → response echoes `phone`, `job_title`, `leave_balances.annual=45`. All three new fields persisted.
+  - Playwright: opening the edit dialog for the first employee shows all 13 expected testids (including `edit-employee-phone-input`, `edit-employee-job-title-input`, `edit-employee-annual-balance-input`); no missing selectors.
+
 ### Iteration 44 (2026-08-02) - Excel/CSV bulk employee import with live preview
 - ✅ **New route module `employee_import_routes.py`** exposes three endpoints under `/api/employees/import`:
   - `GET /template.xlsx` — generates an Arabic RTL Excel workbook with 13 branded headers (اسم الموظف، رقم الموظف، اسم المستخدم، كلمة المرور، القسم، الشعبة، المسمى الوظيفي، نوع الدوام، المسؤول المباشر، الدور في النظام، رقم الهاتف، البريد الإلكتروني، رصيد الإجازات السنوية), tinted header row (#005B96), and two sample rows — via `openpyxl.Workbook` with `sheet_view.rightToLeft=True`.

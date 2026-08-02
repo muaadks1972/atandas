@@ -156,12 +156,16 @@ const EmployeesPage = () => {
       full_name: emp.full_name || '',
       username: emp.username || '',
       email: emp.email || '',
+      phone: emp.phone || '',
+      job_title: emp.job_title || '',
       role: emp.role || 'موظف',
       work_type: emp.work_type || 'صباحي',
       department_id: emp.department_id || '',
       section_id: emp.section_id || '',
       direct_manager_id: emp.direct_manager_id || '',
       is_active: emp.is_active !== false,
+      employee_number: emp.employee_number || '',
+      annual_balance: emp.leave_balances?.annual ?? 0,
     });
   };
 
@@ -169,12 +173,15 @@ const EmployeesPage = () => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const { id, ...rest } = editingEmployee;
+      const { id, employee_number, ...rest } = editingEmployee;
       const payload = { ...rest };
       // Clean empty selects — keep email as empty string to allow clearing
       if (!payload.department_id) payload.department_id = '';
       if (!payload.section_id) payload.section_id = '';
       if (!payload.direct_manager_id) payload.direct_manager_id = '';
+      if (payload.annual_balance !== undefined && payload.annual_balance !== null && payload.annual_balance !== '') {
+        payload.annual_balance = Number(payload.annual_balance) || 0;
+      }
       await api.patch(`/employees/${id}`, payload);
       toast.success('تم تحديث بيانات الموظف');
       setEditingEmployee(null);
@@ -541,12 +548,24 @@ const EmployeesPage = () => {
                   <Input value={editingEmployee.full_name} onChange={(e) => setEditingEmployee({ ...editingEmployee, full_name: e.target.value })} required data-testid="edit-employee-name-input" />
                 </div>
                 <div>
+                  <Label className="font-semibold mb-2 block">الرقم الوظيفي</Label>
+                  <Input value={editingEmployee.employee_number || '—'} disabled className="bg-slate-100 text-slate-500 cursor-not-allowed" data-testid="edit-employee-number-readonly" />
+                </div>
+                <div>
                   <Label className="font-semibold mb-2 block">اسم المستخدم *</Label>
                   <Input value={editingEmployee.username} onChange={(e) => setEditingEmployee({ ...editingEmployee, username: e.target.value })} required data-testid="edit-employee-username-input" autoComplete="off" />
                 </div>
                 <div>
                   <Label className="font-semibold mb-2 block">البريد الإلكتروني (اختياري)</Label>
                   <Input type="email" value={editingEmployee.email} onChange={(e) => setEditingEmployee({ ...editingEmployee, email: e.target.value })} data-testid="edit-employee-email-input" placeholder="user@airport.gov" />
+                </div>
+                <div>
+                  <Label className="font-semibold mb-2 block">رقم الهاتف (اختياري)</Label>
+                  <Input value={editingEmployee.phone} onChange={(e) => setEditingEmployee({ ...editingEmployee, phone: e.target.value })} data-testid="edit-employee-phone-input" placeholder="07XXXXXXXXX" dir="ltr" />
+                </div>
+                <div>
+                  <Label className="font-semibold mb-2 block">المسمى الوظيفي (اختياري)</Label>
+                  <Input value={editingEmployee.job_title} onChange={(e) => setEditingEmployee({ ...editingEmployee, job_title: e.target.value })} data-testid="edit-employee-job-title-input" placeholder="مهندس، محاسب..." />
                 </div>
                 <div>
                   <Label className="font-semibold mb-2 block">الدور *</Label>
@@ -615,6 +634,17 @@ const EmployeesPage = () => {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div>
+                <Label className="font-semibold mb-2 block">رصيد الإجازات السنوية (بالأيام)</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={editingEmployee.annual_balance}
+                  onChange={(e) => setEditingEmployee({ ...editingEmployee, annual_balance: e.target.value })}
+                  data-testid="edit-employee-annual-balance-input"
+                />
+                <p className="text-xs text-slate-500 mt-1">يُضاف 3 أيام تلقائياً كل شهر، وتُخصم الإجازات المعتمدة</p>
               </div>
               <div className="flex gap-3 justify-end pt-4">
                 <Button type="button" variant="outline" onClick={() => setEditingEmployee(null)}>إلغاء</Button>

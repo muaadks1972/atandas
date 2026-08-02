@@ -215,12 +215,17 @@ class EmployeeUpdate(BaseModel):
     full_name: Optional[str] = None
     username: Optional[str] = None
     email: Optional[str] = None
+    phone: Optional[str] = None
+    job_title: Optional[str] = None
     role: Optional[UserRole] = None
     work_type: Optional[str] = None
     department_id: Optional[str] = None
     section_id: Optional[str] = None
     direct_manager_id: Optional[str] = None
     is_active: Optional[bool] = None
+    annual_balance: Optional[int] = None
+    sick_balance: Optional[int] = None
+    emergency_balance: Optional[int] = None
 
 
 @router.patch("/{employee_id}", response_model=UserResponse)
@@ -248,6 +253,10 @@ async def update_employee(employee_id: str, data: EmployeeUpdate, request: Reque
     if data.email is not None:
         # empty string clears the email
         update_fields["email"] = data.email.strip() or None
+    if data.phone is not None:
+        update_fields["phone"] = data.phone.strip() or None
+    if data.job_title is not None:
+        update_fields["job_title"] = data.job_title.strip() or None
     if data.role is not None:
         update_fields["role"] = data.role.value if hasattr(data.role, "value") else data.role
     if data.work_type is not None:
@@ -260,6 +269,12 @@ async def update_employee(employee_id: str, data: EmployeeUpdate, request: Reque
         update_fields["direct_manager_id"] = data.direct_manager_id or None
     if data.is_active is not None:
         update_fields["is_active"] = bool(data.is_active)
+    if data.annual_balance is not None:
+        update_fields["leave_balances.annual"] = max(0, int(data.annual_balance))
+    if data.sick_balance is not None:
+        update_fields["leave_balances.sick"] = max(0, int(data.sick_balance))
+    if data.emergency_balance is not None:
+        update_fields["leave_balances.emergency"] = max(0, int(data.emergency_balance))
 
     if not update_fields:
         raise HTTPException(status_code=400, detail="لا يوجد تحديث")
