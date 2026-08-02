@@ -180,6 +180,15 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 40 (2026-08-02) - Full PWA affordance on public + inside app
+- ✅ **Install button on login screen**: `LoginPage.js` now imports and renders `<PWAInstallButton />` under the developer credit — anyone opening the URL on mobile sees the install CTA before even logging in.
+- ✅ **New `<PWAInstallBanner />` component**: a persistent floating banner (fixed bottom-right on ≥sm, full-width bottom card on mobile) that shows on the login screen and on every page inside the app when the PWA is installable. Contains a large "تثبيت" button + an X to dismiss. When the browser fires `beforeinstallprompt`, the banner captures it and can call `prompt()` directly; on iOS Safari (which never fires that event) the banner shows anyway on mobile UAs and delegates to the existing manual-steps modal via the topbar's `pwa-install-button`.
+- ✅ **3-day cooldown**: `localStorage.gcaan_pwa_banner_dismissed_at` stored on X click — banner suppressed for 3 days, then re-offers. Independent of the modal's 7-day cooldown so the two channels don't collide.
+- ✅ **Slide-in animation**: added `@keyframes slide-in-up` + `.animate-slide-in-up` in `index.css` — banner rises from the bottom on mount for a polished feel.
+- ✅ **Mounted globally**: `DashboardLayout` in `App.js` also renders `<PWAInstallBanner />` so authenticated users on any inner page still get the offer if they haven't installed yet.
+- ℹ️ **Manifest.json already complete** (verified via curl): `display: standalone`, `theme_color: #005B96`, `background_color: #0b1220`, Arabic RTL `lang/dir`, three icons (192, 512, maskable-512), and three shortcuts (Dashboard, Attendance, Leaves). `index.html` still ships iOS `apple-mobile-web-app-capable=yes`, apple-touch-icon links, and the SW registration + auto-reload plumbing from Iterations 29 & 35.
+- ✅ Verified via Playwright at 390×844 with Android UA: banner appears after `beforeinstallprompt`, PWAInstallButton also renders on login card, `<link rel="manifest">` served with 200, apple meta = yes, SW state = activated.
+
 ### Iteration 39 (2026-08-02) - Resend live + login credential hint removed
 - ✅ **Login page cleaned**: removed the demo admin hint block (`admin / Admin@123`) from `LoginPage.js` — no more credentials leak on the login screen. Developer credit stays.
 - ✅ **Real Resend API key wired**: `/app/backend/.env` now carries `RESEND_API_KEY=re_h4qHGAg6_...` and `SENDER_EMAIL=onboarding@resend.dev` (Emergent-managed Resend default sender). Re-created the .env file cleanly because the initial `>>` append missed a trailing newline and `python-dotenv` refused to parse line 3.

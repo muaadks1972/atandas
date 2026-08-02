@@ -4,6 +4,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { toast } from 'sonner';
 import { LogIn, Eye, EyeOff } from 'lucide-react';
+import PWAInstallButton from '../components/PWAInstallButton';
+import PWAInstallBanner from '../components/PWAInstallBanner';
 
 const LoginPage = () => {
   const [username, setUsername] = useState('');
@@ -134,7 +136,15 @@ const LoginPage = () => {
           </div>
           <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">© {new Date().getFullYear()} - نظام إدارة الإجازات والزمنية</p>
         </div>
+
+        {/* Install App CTA on login screen — visible for anyone opening the link */}
+        <div className="mt-3 flex justify-center">
+          <PWAInstallButton />
+        </div>
       </div>
+
+      {/* Persistent floating install banner (bottom-right) */}
+      <PWAInstallBanner />
     </div>
   );
 };

@@ -22,6 +22,7 @@ import Sidebar from './components/Sidebar';
 import NotificationBell from './components/NotificationBell';
 import TopBar from './components/TopBar';
 import Footer from './components/Footer';
+import PWAInstallBanner from './components/PWAInstallBanner';
 import './App.css';
 
 const ProtectedRoute = ({ children }) => {
@@ -45,6 +46,7 @@ const DashboardLayout = ({ children }) => (
     <Sidebar />
     <TopBar />
     <NotificationBell />
+    <PWAInstallBanner />
     <main className="flex-1 w-full min-w-0 mr-0 sm:mr-64 p-3 sm:p-6 md:p-8 pt-20 sm:pt-24 flex flex-col">
       <div className="flex-1 w-full min-w-0">{children}</div>
       <Footer />
