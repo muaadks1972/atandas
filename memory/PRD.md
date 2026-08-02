@@ -180,6 +180,12 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 39 (2026-08-02) - Resend live + login credential hint removed
+- ✅ **Login page cleaned**: removed the demo admin hint block (`admin / Admin@123`) from `LoginPage.js` — no more credentials leak on the login screen. Developer credit stays.
+- ✅ **Real Resend API key wired**: `/app/backend/.env` now carries `RESEND_API_KEY=re_h4qHGAg6_...` and `SENDER_EMAIL=onboarding@resend.dev` (Emergent-managed Resend default sender). Re-created the .env file cleanly because the initial `>>` append missed a trailing newline and `python-dotenv` refused to parse line 3.
+- ✅ **Live delivery verified**: after `sudo supervisorctl restart backend`, calling `POST /api/auth/password/otp` as admin returns `{"sent": true, "mocked": false, "recipient": "muaadsk@gmail.com", "dev_code": null}` — the code is no longer surfaced as a mock; it's dispatched via Resend's `Emails.send` in an `asyncio.to_thread` (per the Resend playbook) so the FastAPI event loop stays non-blocking.
+- ℹ️ **Reminder to user**: with the default `onboarding@resend.dev` sender, Resend delivers only to the email tied to the API-key owner (Resend testing rules). To broadcast OTPs to any employee address, they must verify a custom domain in Resend → Domains, then change `SENDER_EMAIL` accordingly.
+
 ### Iteration 38 (2026-08-02) - Employee number 5-digit format (00001)
 - ✅ **Format widened from 4→5 digits**: `_next_employee_number()` in `employee_routes.py` now emits `f"{n:05d}"` (00001, 00002, …). Existing counter logic is unchanged so the next new employee gets the next 5-digit slot.
 - ✅ **Admin seed updated**: `server.py seed_admin()` uses `employee_number="00001"` for the admin account instead of `"0001"`.
