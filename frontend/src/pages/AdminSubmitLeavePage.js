@@ -27,7 +27,6 @@ const AdminSubmitLeavePage = () => {
   const [leaveType, setLeaveType] = useState('سنوية');
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [endDate, setEndDate] = useState(new Date().toISOString().slice(0, 10));
-  const [daysCount, setDaysCount] = useState(1);
   const [hours, setHours] = useState('1');
   const [reason, setReason] = useState('');
   const [orderNumber, setOrderNumber] = useState('');
@@ -35,6 +34,15 @@ const AdminSubmitLeavePage = () => {
 
   const leaveTypes = settings.leave_types || [];
   const isEarly = leaveType === 'مغادرة_مبكرة';
+
+  const daysCount = useMemo(() => {
+    if (!startDate || !endDate) return 0;
+    const s = new Date(startDate);
+    const e = new Date(endDate);
+    if (isNaN(s.getTime()) || isNaN(e.getTime())) return 0;
+    const diff = Math.ceil(Math.abs(e - s) / (1000 * 60 * 60 * 24)) + 1;
+    return diff > 0 ? diff : 0;
+  }, [startDate, endDate]);
 
   useEffect(() => {
     Promise.all([
@@ -78,7 +86,7 @@ const AdminSubmitLeavePage = () => {
     if (!selectedIds.length) { toast.error('اختر موظفاً واحداً على الأقل'); return; }
     if (!leaveType) { toast.error('اختر نوع الإجازة'); return; }
     if (!startDate || !endDate) { toast.error('حدد التواريخ'); return; }
-    if (!isEarly && (!daysCount || daysCount <= 0)) { toast.error('عدد الأيام يجب أن يكون أكبر من صفر'); return; }
+    if (!isEarly && (!daysCount || daysCount <= 0)) { toast.error('تاريخ النهاية يجب أن يكون بعد تاريخ البداية'); return; }
     if (isEarly) {
       const h = parseFloat(hours);
       if (!h || h <= 0 || h > 8) { toast.error('عدد الساعات يجب أن يكون بين 0.5 و 8'); return; }
@@ -92,7 +100,7 @@ const AdminSubmitLeavePage = () => {
         leave_type: leaveType,
         start_date: startDate,
         end_date: endDate,
-        days_count: isEarly ? 0 : parseInt(daysCount) || 1,
+        days_count: isEarly ? 0 : daysCount,
       };
       if (isEarly) payload.hours = parseFloat(hours);
       if (reason.trim()) payload.reason = reason.trim();
@@ -253,7 +261,8 @@ const AdminSubmitLeavePage = () => {
             ) : (
               <div>
                 <Label className="text-xs font-semibold mb-1 block">عدد الأيام *</Label>
-                <Input type="number" min="1" value={daysCount} onChange={(e) => setDaysCount(e.target.value)} data-testid="submit-days-count" />
+                <Input type="number" min="1" value={daysCount} readOnly data-testid="submit-days-count" className="bg-slate-100 dark:bg-slate-800 cursor-not-allowed" />
+                <p className="text-[11px] text-slate-500 mt-1">يُحسب تلقائياً من الفرق بين التاريخين</p>
               </div>
             )}
             <div>
@@ -288,5 +297,6 @@ const AdminSubmitLeavePage = () => {
     </div>
   );
 };
+
 
 export default AdminSubmitLeavePage;
