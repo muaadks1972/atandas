@@ -180,6 +180,13 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 33 (2026-08-02) - PWA install popup centered + device-aware on mobile
+- ✅ **Modal centering on all screens**: outer wrapper switched from `flex items-end sm:items-center` to `flex items-center` — the install dialog now appears in the middle of the screen on mobile too, instead of glued to the bottom.
+- ✅ **Device auto-detection**: new `detectDevice()` returns `ios | android | desktop` and only the matching steps are shown, so users don't scroll through irrelevant instructions.
+- ✅ **Redesigned step cards**: each step is now a numbered pill (1/2/3) with a matching lucide icon (Share for iOS, MoreVertical/Download for Android, PlusCircle/Monitor for desktop). Larger 32px Smartphone header + text-xl heading + hint sub-line.
+- ✅ **Extra affordances**: absolute-positioned close (X) button at top-left, scroll on tall content (`max-h-[90vh] overflow-y-auto`), stronger backdrop (`bg-black/60`), and a taller primary "فهمت" button (h-11 text-base).
+- ✅ Verified via Playwright at 390×844 with both Android and iOS user agents — the modal renders centered, correct device-specific steps appear.
+
 ### Iteration 32 (2026-08-02) - Login credit + responsive polish across breakpoints
 - ✅ **Developer credit on `/login`**: new `data-testid="login-developer-credit"` block below the admin hint — "مطور النظام — المهندس معاد كاظم" plus © year and system name. Matches the footer used inside the app.
 - ✅ **Login card responsive tightening**:
