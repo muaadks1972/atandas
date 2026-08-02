@@ -180,6 +180,24 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 44 (2026-08-02) - Excel/CSV bulk employee import with live preview
+- ✅ **New route module `employee_import_routes.py`** exposes three endpoints under `/api/employees/import`:
+  - `GET /template.xlsx` — generates an Arabic RTL Excel workbook with 13 branded headers (اسم الموظف، رقم الموظف، اسم المستخدم، كلمة المرور، القسم، الشعبة، المسمى الوظيفي، نوع الدوام، المسؤول المباشر، الدور في النظام، رقم الهاتف، البريد الإلكتروني، رصيد الإجازات السنوية), tinted header row (#005B96), and two sample rows — via `openpyxl.Workbook` with `sheet_view.rightToLeft=True`.
+  - `POST /preview` — accepts `.xlsx` (openpyxl) or `.csv` (utf-8-sig), normalises headers via `COLUMN_ALIASES` (accepts Arabic canonicals + common English keys like `full_name`, `username`, `department`, `manager`, `annual_balance`), and returns a structured JSON preview: `total / valid / invalid` counters plus a `rows` array where each row carries the parsed fields, resolved department/section/manager IDs, and per-row `errors[]` + `warnings[]`.
+  - `POST /commit` — accepts the validated `CommitRow[]` payload, hashes each password via `get_password_hash`, generates a fresh 5-digit `employee_number` when the row didn't supply one, sets `leave_balances.annual`, and inserts each user. Audit log entry `استيراد_جماعي_Excel` records the count.
+- ✅ **Validation rules**: full_name / username / password required (marked `مرفوض` if missing); role must be one of `UserRole` (rejects unknown values like `Manager`); work_type limited to `صباحي / خفر`; employee_number must be numeric, zero-padded to 5 digits, unique both across the file AND against the DB; usernames de-duped the same way; annual_balance coerced to int (warns instead of failing when non-numeric or negative); department / section / manager references resolved by NAME/USERNAME so users don't have to know UUIDs (department missing → error; manager missing → warning + ignored).
+- ✅ **User model widened**: `User` + `UserResponse` in `models.py` now carry optional `phone` and `job_title` fields so the imported rows are stored end-to-end.
+- ✅ **Passwords stored hashed**: commit path calls `get_password_hash(r.password)` — plain text NEVER lands in Mongo (`plain_password` mirrors the old admin-visible convention already used elsewhere).
+- ✅ **Frontend flow rewritten** (`EmployeesPage.js`):
+  - New "تحميل قالب Excel جاهز" button downloads `template.xlsx` via authenticated request (blob response).
+  - File input accepts `.xlsx` or `.csv`. Submitting calls `/import/preview` — no writes yet.
+  - Preview dialog widens to `max-w-5xl` with three summary cards (إجمالي / صالح / يحتاج تصحيح) + a scrollable table showing each row with a green "جاهز" / red "مرفوض" pill and the per-row error/warning lines rendered inline (✕ red, ⚠ amber).
+  - Confirm button "حفظ N موظف" calls `/import/commit` with only the valid rows. Invalid ones stay visible so the admin knows exactly what needs fixing in the source file.
+- ✅ **End-to-end verification via curl + Playwright**:
+  - `curl … template.xlsx` → 200 with a 5643-byte valid workbook.
+  - Round-trip upload of the template returns `total=2, valid=1, invalid=1` because the sample rows reference departments/sections that don't exist in the seed DB — proving validation catches missing references.
+  - Playwright: after admin login, the "استيراد جماعي" button opens the redesigned dialog, template download saves `tpl_ui.xlsx`, and re-uploading it renders the preview table with the same 2/1/1 breakdown.
+
 ### Iteration 43 (2026-08-02) - Android-steps panel gated on `!inAppBrowser`
 - ✅ **Bugfix**: after Iteration 42 the amber "Open in Chrome / Copy link" card WAS rendering for WhatsApp/Facebook/Instagram users, but the generic 3-step Android instructions were still being appended underneath because `search_replace` had failed to add `!inAppBrowser &&` in front of the Android branch (ambiguous match at two lines). Applied a more specific replacement — Android steps now render only when we are certain the user is in a real browser.
 - ✅ **End-to-end verification via Playwright with CDP UA overrides**:

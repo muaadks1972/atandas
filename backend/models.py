@@ -46,6 +46,8 @@ class User(BaseModel):
     employee_number: str
     username: str
     email: Optional[str] = None
+    phone: Optional[str] = None
+    job_title: Optional[str] = None
     password_hash: str
     plain_password: Optional[str] = None
     role: UserRole
@@ -79,6 +81,8 @@ class UserResponse(BaseModel):
     employee_number: str
     username: str
     email: Optional[str] = None
+    phone: Optional[str] = None
+    job_title: Optional[str] = None
     plain_password: Optional[str] = None
     role: UserRole
     department_id: Optional[str] = None

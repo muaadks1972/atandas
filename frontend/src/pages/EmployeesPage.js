@@ -18,6 +18,8 @@ const EmployeesPage = () => {
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [csvFile, setCsvFile] = useState(null);
+  const [importPreview, setImportPreview] = useState(null);
+  const [committing, setCommitting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState(null);
   const [resetPasswordFor, setResetPasswordFor] = useState(null);
@@ -83,30 +85,69 @@ const EmployeesPage = () => {
     const formData = new FormData();
     formData.append('file', csvFile);
     try {
-      const res = await api.post('/employees/bulk-import', formData, {
+      const res = await api.post('/employees/import/preview', formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
-      toast.success(res.data.message);
-      if (res.data.errors?.length > 0) toast.warning(`تحذيرات: ${res.data.errors.length}`);
-      setShowImportDialog(false);
-      setCsvFile(null);
-      fetchAll();
+      setImportPreview(res.data);
+      if (res.data.invalid > 0) {
+        toast.warning(`تم اكتشاف ${res.data.invalid} صف يحتاج تصحيح`);
+      } else {
+        toast.success(`${res.data.total} صف جاهز للاستيراد`);
+      }
     } catch (error) {
-      toast.error(error.response?.data?.detail || 'فشل الاستيراد');
+      toast.error(error.response?.data?.detail || 'فشل قراءة الملف');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const downloadTemplate = () => {
-    const csv = '\ufefffull_name,username,email,password,role,work_type\nأحمد محمد,ahmed,ahmed@airport.gov,Pass@123,موظف,صباحي';
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'employees_template.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+  const commitImport = async () => {
+    if (!importPreview) return;
+    const validRows = importPreview.rows.filter(r => !r.errors.length);
+    if (validRows.length === 0) { toast.error('لا يوجد صفوف صالحة للاستيراد'); return; }
+    setCommitting(true);
+    try {
+      const payload = { rows: validRows.map(r => ({
+        full_name: r.full_name,
+        employee_number: r.employee_number || null,
+        username: r.username,
+        password: r.password,
+        department_id: r.department_id,
+        section_id: r.section_id,
+        job_title: r.job_title || null,
+        work_type: r.work_type || 'صباحي',
+        direct_manager_id: r.direct_manager_id,
+        role: r.role || 'موظف',
+        phone: r.phone || null,
+        email: r.email || null,
+        annual_balance: r.annual_balance || 0,
+      })) };
+      const res = await api.post('/employees/import/commit', payload);
+      toast.success(res.data.message);
+      setShowImportDialog(false);
+      setCsvFile(null);
+      setImportPreview(null);
+      fetchAll();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'فشل حفظ الاستيراد');
+    } finally {
+      setCommitting(false);
+    }
+  };
+
+  const downloadTemplate = async () => {
+    try {
+      const res = await api.get('/employees/import/template.xlsx', { responseType: 'blob' });
+      const url = URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'employees_template.xlsx';
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success('تم تنزيل قالب Excel');
+    } catch (error) {
+      toast.error('فشل تنزيل القالب');
+    }
   };
 
   const openEdit = (emp) => {
@@ -310,36 +351,113 @@ const EmployeesPage = () => {
               </DialogContent>
             </Dialog>
 
-            <Dialog open={showImportDialog} onOpenChange={setShowImportDialog}>
+            <Dialog open={showImportDialog} onOpenChange={(open) => { setShowImportDialog(open); if (!open) { setCsvFile(null); setImportPreview(null); } }}>
               <DialogTrigger asChild>
                 <Button variant="outline" className="border-primary text-primary hover:bg-primary/10" data-testid="bulk-import-button">
                   <Upload className="ms-2" size={18} /> استيراد جماعي
                 </Button>
               </DialogTrigger>
-              <DialogContent className="glass-card-dense max-w-lg" data-testid="bulk-import-dialog">
+              <DialogContent className="glass-card-dense max-w-5xl max-h-[90vh] overflow-y-auto" data-testid="bulk-import-dialog">
                 <DialogHeader>
-                  <DialogTitle className="font-heading text-2xl">استيراد جماعي للموظفين</DialogTitle>
-                  <DialogDescription>ارفع ملف CSV يحتوي على بيانات الموظفين</DialogDescription>
+                  <DialogTitle className="font-heading text-2xl">استيراد الموظفين من Excel أو CSV</DialogTitle>
+                  <DialogDescription>ارفع ملف Excel أو CSV. سيتم عرض معاينة للبيانات قبل الحفظ.</DialogDescription>
                 </DialogHeader>
-                <form onSubmit={handleImport} className="space-y-4">
-                  <div className="p-4 bg-blue-50 rounded-2xl border border-blue-200 text-sm text-blue-900">
-                    <p className="font-semibold mb-2">الأعمدة المطلوبة:</p>
-                    <code className="text-xs">full_name, username, email, password, role, work_type</code>
-                    <Button type="button" variant="link" onClick={downloadTemplate} className="px-0 mt-2 text-primary" data-testid="download-template-button">
-                      <Download className="ms-1" size={14} /> تحميل قالب CSV
-                    </Button>
+
+                {!importPreview ? (
+                  <form onSubmit={handleImport} className="space-y-4">
+                    <div className="p-4 bg-blue-50 rounded-2xl border border-blue-200 text-sm text-blue-900">
+                      <p className="font-semibold mb-2">الأعمدة في الملف (بالترتيب):</p>
+                      <p className="text-xs leading-relaxed">اسم الموظف • رقم الموظف (اختياري) • اسم المستخدم • كلمة المرور • القسم • الشعبة • المسمى الوظيفي • نوع الدوام • المسؤول المباشر • الدور • رقم الهاتف • البريد الإلكتروني • رصيد الإجازات السنوية</p>
+                      <Button type="button" variant="link" onClick={downloadTemplate} className="px-0 mt-2 text-primary font-bold" data-testid="download-template-button">
+                        <Download className="ms-1" size={16} /> تحميل قالب Excel جاهز
+                      </Button>
+                    </div>
+                    <div>
+                      <Label className="font-semibold mb-2 block">اختر ملف (Excel أو CSV)</Label>
+                      <Input type="file" accept=".xlsx,.csv" onChange={(e) => setCsvFile(e.target.files[0])} required data-testid="csv-file-input" />
+                    </div>
+                    <div className="flex gap-3 justify-end">
+                      <Button type="button" variant="outline" onClick={() => setShowImportDialog(false)}>إلغاء</Button>
+                      <Button type="submit" disabled={submitting} className="bg-primary hover:bg-primary-hover" data-testid="submit-import-button">
+                        {submitting ? 'جاري القراءة...' : 'معاينة البيانات'}
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="p-3 bg-slate-50 rounded-2xl border text-center">
+                        <p className="text-xs text-slate-500">الإجمالي</p>
+                        <p className="text-2xl font-bold text-slate-800" data-testid="preview-total">{importPreview.total}</p>
+                      </div>
+                      <div className="p-3 bg-emerald-50 rounded-2xl border border-emerald-200 text-center">
+                        <p className="text-xs text-emerald-700">صالح للاستيراد</p>
+                        <p className="text-2xl font-bold text-emerald-700" data-testid="preview-valid">{importPreview.valid}</p>
+                      </div>
+                      <div className="p-3 bg-rose-50 rounded-2xl border border-rose-200 text-center">
+                        <p className="text-xs text-rose-700">يحتاج تصحيح</p>
+                        <p className="text-2xl font-bold text-rose-700" data-testid="preview-invalid">{importPreview.invalid}</p>
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto max-h-[50vh] border rounded-2xl">
+                      <table className="w-full text-xs" data-testid="preview-table">
+                        <thead className="bg-slate-100 sticky top-0">
+                          <tr>
+                            <th className="p-2 text-right">#</th>
+                            <th className="p-2 text-right">الحالة</th>
+                            <th className="p-2 text-right">الاسم</th>
+                            <th className="p-2 text-right">اسم المستخدم</th>
+                            <th className="p-2 text-right">الدور</th>
+                            <th className="p-2 text-right">القسم / الشعبة</th>
+                            <th className="p-2 text-right">الرصيد</th>
+                            <th className="p-2 text-right">الملاحظات</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {importPreview.rows.map((r) => (
+                            <tr key={r.row_number} className={`border-t ${r.errors.length ? 'bg-rose-50/60' : 'bg-white'}`} data-testid={`preview-row-${r.row_number}`}>
+                              <td className="p-2">{r.row_number}</td>
+                              <td className="p-2">
+                                {r.errors.length ? (
+                                  <span className="inline-block px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 text-[10px] font-bold">مرفوض</span>
+                                ) : (
+                                  <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 text-[10px] font-bold">جاهز</span>
+                                )}
+                              </td>
+                              <td className="p-2 font-semibold">{r.full_name || '—'}</td>
+                              <td className="p-2">{r.username || '—'}</td>
+                              <td className="p-2">{r.role || 'موظف'}</td>
+                              <td className="p-2">{[r.department_name, r.section_name].filter(Boolean).join(' / ') || '—'}</td>
+                              <td className="p-2">{r.annual_balance}</td>
+                              <td className="p-2">
+                                {r.errors.map((err, i) => (
+                                  <p key={`e-${i}`} className="text-rose-700 text-[10px]">✕ {err}</p>
+                                ))}
+                                {r.warnings.map((w, i) => (
+                                  <p key={`w-${i}`} className="text-amber-700 text-[10px]">⚠ {w}</p>
+                                ))}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="flex gap-3 justify-end">
+                      <Button type="button" variant="outline" onClick={() => { setImportPreview(null); setCsvFile(null); }}>ملف آخر</Button>
+                      <Button
+                        type="button"
+                        onClick={commitImport}
+                        disabled={committing || importPreview.valid === 0}
+                        className="bg-primary hover:bg-primary-hover"
+                        data-testid="confirm-import-button"
+                      >
+                        {committing ? 'جاري الحفظ...' : `حفظ ${importPreview.valid} موظف`}
+                      </Button>
+                    </div>
                   </div>
-                  <div>
-                    <Label className="font-semibold mb-2 block">ملف CSV</Label>
-                    <Input type="file" accept=".csv" onChange={(e) => setCsvFile(e.target.files[0])} required data-testid="csv-file-input" />
-                  </div>
-                  <div className="flex gap-3 justify-end">
-                    <Button type="button" variant="outline" onClick={() => setShowImportDialog(false)}>إلغاء</Button>
-                    <Button type="submit" disabled={submitting} className="bg-primary hover:bg-primary-hover" data-testid="submit-import-button">
-                      {submitting ? 'جاري الاستيراد...' : 'استيراد'}
-                    </Button>
-                  </div>
-                </form>
+                )}
               </DialogContent>
             </Dialog>
           </div>
