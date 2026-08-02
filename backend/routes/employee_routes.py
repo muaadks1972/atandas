@@ -15,7 +15,7 @@ router = APIRouter(prefix="/employees", tags=["employees"])
 
 
 async def _next_employee_number(db) -> str:
-    """Generate next unused 4-digit employee number (0001, 0002, ...). Non-editable, unique."""
+    """Generate next unused 5-digit employee number (00001, 00002, ...). Non-editable, unique."""
     docs = await db.users.find({}, {"_id": 0, "employee_number": 1}).to_list(None)
     max_n = 0
     for d in docs:
@@ -25,7 +25,7 @@ async def _next_employee_number(db) -> str:
             n = int(m.group(1))
             if n > max_n:
                 max_n = n
-    return f"{max_n + 1:04d}"
+    return f"{max_n + 1:05d}"
 
 
 @router.post("", response_model=UserResponse)

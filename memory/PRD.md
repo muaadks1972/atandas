@@ -180,6 +180,12 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 38 (2026-08-02) - Employee number 5-digit format (00001)
+- ✅ **Format widened from 4→5 digits**: `_next_employee_number()` in `employee_routes.py` now emits `f"{n:05d}"` (00001, 00002, …). Existing counter logic is unchanged so the next new employee gets the next 5-digit slot.
+- ✅ **Admin seed updated**: `server.py seed_admin()` uses `employee_number="00001"` for the admin account instead of `"0001"`.
+- ✅ **One-shot startup migration**: on every backend start, `seed_admin()` also loops over `db.users`, finds rows whose `employee_number` is fewer than 5 digits, and zero-pads them via `$set`. Idempotent — subsequent starts do nothing since all rows are already 5 digits. Confirmed live: `admin=00001, qa_mgr=00002, qa_adm=00003, ... mmmm=00013`.
+- ✅ Frontend just displays `employee.employee_number` verbatim (row 374 of `EmployeesPage.js`) — no format assumption, so it renders `00001` correctly without any UI change.
+
 ### Iteration 37 (2026-08-02) - PWA auto-prompt on app open (no more hunting for settings)
 - ✅ **Auto-open install modal**: when the browser fires `beforeinstallprompt` (Chrome/Edge/Android/desktop), a 2.5-second timer opens the centered confirmation modal automatically — the employee sees "تثبيت التطبيق على جهازك" without doing anything.
 - ✅ **iOS auto-open**: Safari never fires `beforeinstallprompt`, so on iOS devices the manual-steps modal (with Share → Add to Home Screen) opens automatically instead, subject to the same dismissal cooldown.

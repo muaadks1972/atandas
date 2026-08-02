@@ -13,6 +13,7 @@ from auth import get_password_hash
 from models import User, UserRole, WorkType
 import uuid
 import json
+import re
 import asyncio
 from datetime import datetime, timezone
 
@@ -92,7 +93,7 @@ async def seed_admin():
         admin_user = User(
             id=str(uuid.uuid4()),
             full_name="مدير النظام",
-            employee_number="0001",
+            employee_number="00001",
             username="admin",
             email=None,
             password_hash=get_password_hash(admin_password),
@@ -104,6 +105,14 @@ async def seed_admin():
         doc['created_at'] = doc['created_at'].isoformat()
         await db.users.insert_one(doc)
         logging.info("تم إنشاء حساب المدير: admin")
+
+    # Migration: pad all existing employee_numbers to 5 digits (idempotent).
+    async for u in db.users.find({}, {"_id": 0, "id": 1, "employee_number": 1}):
+        s = str(u.get("employee_number") or "")
+        m = re.match(r"^(\d+)$", s)
+        if m and len(s) < 5:
+            padded = m.group(1).zfill(5)
+            await db.users.update_one({"id": u["id"]}, {"$set": {"employee_number": padded}})
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
