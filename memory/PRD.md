@@ -180,6 +180,24 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 43 (2026-08-02) - Android-steps panel gated on `!inAppBrowser`
+- ✅ **Bugfix**: after Iteration 42 the amber "Open in Chrome / Copy link" card WAS rendering for WhatsApp/Facebook/Instagram users, but the generic 3-step Android instructions were still being appended underneath because `search_replace` had failed to add `!inAppBrowser &&` in front of the Android branch (ambiguous match at two lines). Applied a more specific replacement — Android steps now render only when we are certain the user is in a real browser.
+- ✅ **End-to-end verification via Playwright with CDP UA overrides**:
+  - WhatsApp UA → `pwa-inapp-steps=1`, `pwa-android-steps=0` (clean amber panel + Chrome intent + copy button only).
+  - Pixel-7 Chrome UA → `pwa-inapp-steps=0`, `pwa-android-steps=1` (standard steps for the rare no-`beforeinstallprompt` fallback).
+- ✅ **User-visible outcome**: employees who tap the leave-system link from WhatsApp/Facebook/etc. see a single, unambiguous CTA to switch to Chrome — no more mixed panels asking them to hunt for a "three dots" menu that doesn't exist in the app they're in.
+
+### Iteration 42 (2026-08-02) - In-app browser detection + "Open in Chrome" intent
+- ✅ **Root cause of "install shows steps not one-tap"**: PWA install prompts (Android `beforeinstallprompt` / iOS Add-to-Home) are governed by the OS/browser, not by our code. When the app is opened from WhatsApp/Facebook/Instagram/Telegram/TikTok links, an **in-app WebView** loads it — those WebViews never fire `beforeinstallprompt` and never allow installation. That's why the fallback steps modal was rendering for those users.
+- ✅ **`detectInAppBrowser()` helper**: sniffs UA for Facebook (`FBAN|FBAV|FB_IAB|FB4A`), Instagram, WhatsApp, Telegram, Line, Twitter, LinkedIn, TikTok (`musical_ly|BytedanceWebview`), WeChat (`MicroMessenger`), Snapchat, and generic Android WebViews (`Android … wv)`).
+- ✅ **Dedicated in-app panel**: when we detect an in-app browser, the modal no longer shows the generic 3-step instructions. Instead:
+  - Big amber warning "متصفح <name> لا يدعم تثبيت التطبيقات".
+  - Primary button **"افتح في متصفح Chrome"** → uses an Android `intent://` URL to hand off directly to Chrome (`intent://<host+path>#Intent;scheme=https;package=com.android.chrome;end`).
+  - Secondary **"انسخ الرابط"** button uses `navigator.clipboard` and flips the hint text to "✓ تم النسخ! افتح المتصفح والصق الرابط" — works on iOS too where intent:// isn't supported.
+  - Localised app name (فيسبوك، إنستغرام، واتساب، تليجرام، تيك توك).
+- ✅ **Regular in-browser flows unchanged**: for Chrome/Samsung Internet on Android and desktop browsers, the code still fires `deferredPrompt.prompt()` directly on the first click (Iteration 41) — no in-app panel shown because `detectInAppBrowser()` returns null.
+- ✅ **Truthful iOS handling**: iOS Safari never fires `beforeinstallprompt` (Apple's rule). We keep the 3-step Add-to-Home-Screen instructions for iOS, which is genuinely the only way to install a PWA on iPhone/iPad. If iOS user is inside a non-Safari in-app browser (Instagram, FB), they get the copy-link CTA instead.
+
 ### Iteration 41 (2026-08-02) - Direct one-tap install (no more confirmation modal)
 - ✅ **Removed the confirmation modal step** for browsers that expose the native install prompt. `PWAInstallButton.handleClick()` now calls `confirmInstall()` directly when `deferredPrompt` exists — the browser's own install dialog fires immediately after a single click. Chrome/Edge/Android users tap "تثبيت" once and the OS-level install sheet appears.
 - ✅ **Auto-open of the confirm modal removed**: the `beforeinstallprompt` handler no longer sets a timer to open the confirm dialog. Same for the iOS auto-hint — it was opening the "3-steps" modal on every session and became noisy. The persistent `PWAInstallBanner` (Iteration 40) is now the sole passive affordance; the modal only opens as a fallback when no native prompt is available (iOS Safari, in-app browsers).

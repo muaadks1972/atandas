@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Smartphone, Share, MoreVertical, PlusCircle, Monitor, X, CheckCircle2 } from 'lucide-react';
+import { Download, Smartphone, Share, MoreVertical, PlusCircle, Monitor, X, CheckCircle2, ExternalLink, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const isStandalone = () => {
@@ -15,6 +15,27 @@ const detectDevice = () => {
   if (/iphone|ipad|ipod/i.test(ua)) return 'ios';
   if (/android/i.test(ua)) return 'android';
   return 'desktop';
+};
+
+// Detect in-app WebView browsers (WhatsApp, Facebook, Instagram, Telegram, Line,
+// Twitter, LinkedIn, TikTok, WeChat, Snapchat) — these do NOT fire
+// beforeinstallprompt and cannot install PWAs. We must send the user to a real browser.
+const detectInAppBrowser = () => {
+  if (typeof navigator === 'undefined') return null;
+  const ua = navigator.userAgent || '';
+  if (/FBAN|FBAV|FB_IAB|FB4A/i.test(ua)) return 'facebook';
+  if (/Instagram/i.test(ua)) return 'instagram';
+  if (/WhatsApp/i.test(ua)) return 'whatsapp';
+  if (/Telegram/i.test(ua)) return 'telegram';
+  if (/Line\//i.test(ua)) return 'line';
+  if (/Twitter/i.test(ua)) return 'twitter';
+  if (/LinkedInApp/i.test(ua)) return 'linkedin';
+  if (/TikTok|musical_ly|BytedanceWebview/i.test(ua)) return 'tiktok';
+  if (/MicroMessenger/i.test(ua)) return 'wechat';
+  if (/Snapchat/i.test(ua)) return 'snapchat';
+  // Generic Android WebView (Instagram/FB WebView also match this)
+  if (/Android/i.test(ua) && /wv\)/.test(ua)) return 'webview';
+  return null;
 };
 
 const PWA_PROMPT_DISMISSED_KEY = 'gcaan_pwa_prompt_dismissed_at';
@@ -117,6 +138,7 @@ const PWAInstallButton = () => {
   };
 
   const device = detectDevice();
+  const inAppBrowser = detectInAppBrowser();
 
   const modals = (
     <>
@@ -146,10 +168,61 @@ const PWAInstallButton = () => {
                 <Smartphone size={32} />
               </div>
               <h3 className="font-bold text-xl text-slate-900 dark:text-slate-100 mb-1">تثبيت التطبيق على جهازك</h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400">اتبع الخطوات المناسبة لجهازك بالترتيب</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                {inAppBrowser ? 'أنت داخل تطبيق آخر — افتح الرابط في متصفح Chrome لتثبيت التطبيق بنقرة واحدة' : 'اتبع الخطوات المناسبة لجهازك بالترتيب'}
+              </p>
             </div>
 
-            {device === 'ios' && (
+            {inAppBrowser && (
+              <div className="space-y-3" data-testid="pwa-inapp-steps">
+                <div className="rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-800 p-4 text-sm">
+                  <p className="font-bold text-amber-800 dark:text-amber-200 mb-1">
+                    ⚠ متصفح {
+                      inAppBrowser === 'facebook' ? 'فيسبوك' :
+                      inAppBrowser === 'instagram' ? 'إنستغرام' :
+                      inAppBrowser === 'whatsapp' ? 'واتساب' :
+                      inAppBrowser === 'telegram' ? 'تليجرام' :
+                      inAppBrowser === 'tiktok' ? 'تيك توك' :
+                      'الداخلي'
+                    } لا يدعم تثبيت التطبيقات
+                  </p>
+                  <p className="text-xs text-amber-700 dark:text-amber-300">افتح الرابط في متصفح حقيقي (Chrome / Samsung Internet) لتحصل على تثبيت مباشر بنقرة.</p>
+                </div>
+
+                {device === 'android' && (
+                  <Button
+                    onClick={() => {
+                      const url = window.location.href.replace(/^https?:\/\//, '');
+                      window.location.href = `intent://${url}#Intent;scheme=https;package=com.android.chrome;end`;
+                    }}
+                    className="w-full h-12 bg-primary hover:bg-primary/90 text-white text-base font-bold gap-2"
+                    data-testid="pwa-open-in-chrome"
+                  >
+                    <ExternalLink size={18} />
+                    افتح في متصفح Chrome
+                  </Button>
+                )}
+                <Button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(window.location.href).then(() => {
+                      const el = document.querySelector('[data-testid="pwa-copy-hint"]');
+                      if (el) el.textContent = '✓ تم النسخ! افتح المتصفح والصق الرابط';
+                    }).catch(() => {});
+                  }}
+                  variant="outline"
+                  className="w-full h-11 gap-2"
+                  data-testid="pwa-copy-link"
+                >
+                  <Copy size={16} />
+                  انسخ الرابط
+                </Button>
+                <p className="text-xs text-slate-500 text-center" data-testid="pwa-copy-hint">
+                  {device === 'ios' ? 'انسخ الرابط والصقه في Safari' : 'أو انسخ الرابط والصقه في متصفح آخر'}
+                </p>
+              </div>
+            )}
+
+            {!inAppBrowser && device === 'ios' && (
               <div className="space-y-3 text-sm text-slate-700 dark:text-slate-200" data-testid="pwa-ios-steps">
                 <div className="rounded-2xl bg-primary/5 border border-primary/20 p-4">
                   <div className="flex items-center gap-2 mb-2">
@@ -177,7 +250,7 @@ const PWAInstallButton = () => {
               </div>
             )}
 
-            {device === 'android' && (
+            {!inAppBrowser && device === 'android' && (
               <div className="space-y-3 text-sm text-slate-700 dark:text-slate-200" data-testid="pwa-android-steps">
                 <div className="rounded-2xl bg-primary/5 border border-primary/20 p-4">
                   <div className="flex items-center gap-2 mb-2">
@@ -206,7 +279,7 @@ const PWAInstallButton = () => {
               </div>
             )}
 
-            {device === 'desktop' && (
+            {!inAppBrowser && device === 'desktop' && (
               <div className="space-y-3 text-sm text-slate-700 dark:text-slate-200" data-testid="pwa-desktop-steps">
                 <div className="rounded-2xl bg-primary/5 border border-primary/20 p-4">
                   <div className="flex items-center gap-2 mb-2">
