@@ -180,6 +180,12 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 31 (2026-08-01) - Exclude واجب_رسمي (Official Duty) from leave reports
+- ✅ **Business rule enforced**: "الواجب الرسمي لا يعتبر من الإجازات، لا يُطرح من الرصيد، ولا يُجمع مع إجمالي الإجازات". The type already had `deducts_from_balance=False` so balance was untouched. Now aggregation totals also ignore it.
+- ✅ **`_filter_leaves`** (used by `/reports/leaves`, CSV, Excel, PDF exports) adds `"leave_type": {"$nin": ["واجب_رسمي", "مغادرة_مبكرة"]}` — the leaves list no longer contains official-duty requests, so total counts, per-status counts, and exported files drop them.
+- ✅ **`_leaves_by_department`** (used by `/reports/leaves/by-department` + PDF) applies the same exclusion so per-department `total_leaves`, `types_breakdown`, and per-employee `leaves_count`/`total_days` are computed on real leaves only.
+- ✅ **Rationale for also excluding مغادرة_مبكرة**: it has its own dedicated report tabs and was previously polluting the general leaves totals; keeping it out of the main list keeps numbers consistent with how the two systems are shown to admins.
+
 ### Iteration 30 (2026-08-01) - Full report scoping for admin-office roles
 - ✅ **Last remaining unscoped endpoint fixed**: `GET /api/reports/early-departures/monthly` was querying `db.leave_requests` globally regardless of caller. Now applies `_scope_employee_ids(db, user)` before the Mongo query, so DEPARTMENT_ADMIN sees only their department's early departures and SECTION_ADMIN only their section's.
 - ✅ **End-to-end verification for `mmmm` (محمد جاسم / إدارية_قسم / قسم QA)**:

@@ -64,7 +64,11 @@ async def _filter_leaves(db, employee_id, start_date, end_date, status, scoped_i
         query["start_date"] = {"$gte": start_date}
     if end_date:
         query["end_date"] = {"$lte": end_date}
-    
+    # Exclude non-leave types from leave reports (business rule):
+    # واجب_رسمي: official duty, is not a leave and must not be aggregated with leaves.
+    # مغادرة_مبكرة: tracked separately in early-departures reports.
+    query["leave_type"] = {"$nin": ["واجب_رسمي", "مغادرة_مبكرة"]}
+
     leaves = await db.leave_requests.find(query, {"_id": 0}).sort("created_at", -1).to_list(None)
     for leave in leaves:
         emp = await db.users.find_one({"id": leave["employee_id"]}, {"_id": 0, "full_name": 1, "employee_number": 1})
@@ -428,7 +432,11 @@ async def _leaves_by_department(db, month: Optional[str], scoped_ids=None):
     if not month:
         month = datetime.now().strftime("%Y-%m")
     prefix = month
-    leave_query = {"start_date": {"$regex": f"^{prefix}"}}
+    leave_query = {
+        "start_date": {"$regex": f"^{prefix}"},
+        # واجب_رسمي is not a leave and مغادرة_مبكرة is tracked separately.
+        "leave_type": {"$nin": ["واجب_رسمي", "مغادرة_مبكرة"]},
+    }
     if scoped_ids is not None:
         leave_query["employee_id"] = {"$in": scoped_ids}
     leaves = await db.leave_requests.find(
