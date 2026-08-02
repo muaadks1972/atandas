@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Smartphone, Share, MoreVertical, PlusCircle, Monitor, X, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,27 @@ const detectDevice = () => {
   return 'desktop';
 };
 
+const PWA_PROMPT_DISMISSED_KEY = 'gcaan_pwa_prompt_dismissed_at';
+const PWA_REPROMPT_AFTER_DAYS = 7;
+const PWA_AUTO_PROMPT_DELAY_MS = 2500;
+
+const shouldAutoPrompt = () => {
+  try {
+    const raw = localStorage.getItem(PWA_PROMPT_DISMISSED_KEY);
+    if (!raw) return true;
+    const dismissedAt = Number(raw);
+    if (!dismissedAt) return true;
+    const days = (Date.now() - dismissedAt) / (1000 * 60 * 60 * 24);
+    return days >= PWA_REPROMPT_AFTER_DAYS;
+  } catch {
+    return true;
+  }
+};
+
+const markPromptDismissed = () => {
+  try { localStorage.setItem(PWA_PROMPT_DISMISSED_KEY, String(Date.now())); } catch { /* ignore quota */ }
+};
+
 const PWAInstallButton = () => {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [installed, setInstalled] = useState(isStandalone());
@@ -24,23 +45,38 @@ const PWAInstallButton = () => {
   const [showConfirm, setShowConfirm] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const autoPromptTimer = useRef(null);
 
   useEffect(() => {
     const onBeforeInstall = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
+      // Auto-open the centered confirmation modal after a short delay
+      // so the employee sees the install offer immediately after opening the app.
+      if (shouldAutoPrompt() && !isStandalone()) {
+        autoPromptTimer.current = setTimeout(() => setShowConfirm(true), PWA_AUTO_PROMPT_DELAY_MS);
+      }
     };
     const onInstalled = () => {
       setInstalled(true);
       setDeferredPrompt(null);
       setShowConfirm(false);
       setShowSuccess(true);
+      markPromptDismissed();
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onInstalled);
+
+    // iOS Safari never fires beforeinstallprompt — show the manual hint automatically
+    // (once every 7 days) so iPhone/iPad users also see how to install.
+    if (detectDevice() === 'ios' && !isStandalone() && shouldAutoPrompt()) {
+      autoPromptTimer.current = setTimeout(() => setShowIOSHint(true), PWA_AUTO_PROMPT_DELAY_MS);
+    }
+
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('appinstalled', onInstalled);
+      if (autoPromptTimer.current) clearTimeout(autoPromptTimer.current);
     };
   }, []);
 
@@ -56,6 +92,16 @@ const PWAInstallButton = () => {
     setShowIOSHint(true);
   };
 
+  const dismissConfirm = () => {
+    setShowConfirm(false);
+    markPromptDismissed();
+  };
+
+  const dismissIOSHint = () => {
+    setShowIOSHint(false);
+    markPromptDismissed();
+  };
+
   const confirmInstall = async () => {
     if (!deferredPrompt) {
       setShowConfirm(false);
@@ -69,6 +115,8 @@ const PWAInstallButton = () => {
       if (choice.outcome === 'accepted') {
         setInstalled(true);
         setShowSuccess(true);
+      } else {
+        markPromptDismissed();
       }
     } finally {
       setDeferredPrompt(null);
@@ -84,7 +132,7 @@ const PWAInstallButton = () => {
       {showIOSHint && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={() => setShowIOSHint(false)}
+          onClick={dismissIOSHint}
           data-testid="pwa-ios-hint"
           role="dialog"
           aria-modal="true"
@@ -94,7 +142,7 @@ const PWAInstallButton = () => {
             className="relative bg-white dark:bg-slate-900 max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-7 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl"
           >
             <button
-              onClick={() => setShowIOSHint(false)}
+              onClick={dismissIOSHint}
               className="absolute top-3 left-3 w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
               data-testid="pwa-ios-hint-close-x"
               aria-label="إغلاق"
@@ -195,7 +243,7 @@ const PWAInstallButton = () => {
               </div>
             )}
 
-            <Button onClick={() => setShowIOSHint(false)} className="w-full mt-5 h-11 bg-primary hover:bg-primary/90 text-white text-base font-bold" data-testid="pwa-ios-hint-close">
+            <Button onClick={dismissIOSHint} className="w-full mt-5 h-11 bg-primary hover:bg-primary/90 text-white text-base font-bold" data-testid="pwa-ios-hint-close">
               فهمت
             </Button>
           </div>
@@ -223,13 +271,13 @@ const PWAInstallButton = () => {
             </p>
             <div className="flex gap-3">
               <Button
-                onClick={() => setShowConfirm(false)}
+                onClick={dismissConfirm}
                 variant="outline"
                 disabled={installing}
                 className="flex-1 h-12 text-base"
                 data-testid="pwa-confirm-cancel"
               >
-                إلغاء
+                لاحقاً
               </Button>
               <Button
                 onClick={confirmInstall}

@@ -180,6 +180,14 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 37 (2026-08-02) - PWA auto-prompt on app open (no more hunting for settings)
+- ✅ **Auto-open install modal**: when the browser fires `beforeinstallprompt` (Chrome/Edge/Android/desktop), a 2.5-second timer opens the centered confirmation modal automatically — the employee sees "تثبيت التطبيق على جهازك" without doing anything.
+- ✅ **iOS auto-open**: Safari never fires `beforeinstallprompt`, so on iOS devices the manual-steps modal (with Share → Add to Home Screen) opens automatically instead, subject to the same dismissal cooldown.
+- ✅ **7-day cooldown**: `localStorage.gcaan_pwa_prompt_dismissed_at` stores when the user tapped "لاحقاً" (formerly "إلغاء") or when the browser reported `outcome: 'dismissed'`. Auto-prompt is suppressed for `PWA_REPROMPT_AFTER_DAYS = 7` — after that window it re-offers, so users who change their mind are re-invited without being nagged.
+- ✅ **Manual entry always works**: the install button in TopBar still opens the modal instantly, ignoring the cooldown. If the app installs successfully or user reloads inside the installed PWA, `isStandalone()` short-circuits the whole component.
+- ✅ **useRef import fix**: added `useRef` to the React import so the auto-prompt timer id can be cleared on unmount (was causing a runtime error).
+- ✅ Verified via Playwright at 390×844: auto-modal appears on first visit; after tapping لاحقاً the cooldown suppresses the next reload; manual click on the install button still re-opens it. Modal remains vertically centered thanks to Iteration 35 portal fix.
+
 ### Iteration 36 (2026-08-02) - Code Quality fixes (security + hooks + keys + memoization)
 - ✅ **Backend security**:
   - `server.py seed_admin()` — hardcoded `"Admin@123"` replaced with `os.environ.get("ADMIN_DEFAULT_PASSWORD", "Admin@123")` so the password can be overridden via env in production. Startup log no longer echoes the password.
