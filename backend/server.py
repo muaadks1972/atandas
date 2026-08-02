@@ -88,21 +88,22 @@ async def auto_backup_loop():
 async def seed_admin():
     existing = await db.users.find_one({"username": "admin"}, {"_id": 0})
     if not existing:
+        admin_password = os.environ.get("ADMIN_DEFAULT_PASSWORD", "Admin@123")
         admin_user = User(
             id=str(uuid.uuid4()),
             full_name="مدير النظام",
             employee_number="0001",
             username="admin",
             email=None,
-            password_hash=get_password_hash("Admin@123"),
-            plain_password="Admin@123",
+            password_hash=get_password_hash(admin_password),
+            plain_password=admin_password,
             role=UserRole.ADMIN,
             work_type=WorkType.MORNING
         )
         doc = admin_user.model_dump()
         doc['created_at'] = doc['created_at'].isoformat()
         await db.users.insert_one(doc)
-        logging.info("تم إنشاء حساب المدير: admin / Admin@123")
+        logging.info("تم إنشاء حساب المدير: admin")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

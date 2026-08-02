@@ -269,7 +269,7 @@ const LeaveRequestsPage = () => {
                       const iconColor = isReject ? 'text-danger' : isCancel ? 'text-slate-500' : 'text-success';
                       const label = isReject ? 'رفض الطلب' : isCancel ? 'قطع الطلب' : `موافقة (${(ap.new_status || '').replace('_', ' ')})`;
                       return (
-                        <div key={idx} className="relative" data-testid={`timeline-event-${request.id}-${idx}`}>
+                        <div key={`${request.id}-ap-${ap.at || idx}-${ap.action}`} className="relative" data-testid={`timeline-event-${request.id}-${idx}`}>
                           <span className={`absolute -right-[26px] top-1 w-4 h-4 rounded-full ${color} ring-4 ring-white dark:ring-slate-800`} />
                           <p className="text-xs text-slate-500">
                             {ap.at ? new Date(ap.at).toLocaleString('ar-EG', { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}

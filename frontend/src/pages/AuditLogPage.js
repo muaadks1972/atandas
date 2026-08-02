@@ -123,7 +123,7 @@ const AuditLogPage = () => {
         ) : (
           <div className="space-y-3 max-h-[600px] overflow-y-auto">
             {logs.map((log, idx) => (
-              <div key={idx} className="bg-white/60 p-4 rounded-2xl border border-white/50 hover:bg-white/80 transition-colors" data-testid={`audit-log-${idx}`}>
+              <div key={log.id || `${log.timestamp || idx}-${log.action || ''}`} className="bg-white/60 p-4 rounded-2xl border border-white/50 hover:bg-white/80 transition-colors" data-testid={`audit-log-${idx}`}>
                 <div className="flex items-start justify-between mb-2 flex-wrap gap-2">
                   <div className="flex items-center gap-2">
                     <span className={`px-3 py-1 rounded-full text-xs font-semibold ${getActionColor(log.action)}`}>

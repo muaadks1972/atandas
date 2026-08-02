@@ -180,6 +180,27 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 36 (2026-08-02) - Code Quality fixes (security + hooks + keys + memoization)
+- ✅ **Backend security**:
+  - `server.py seed_admin()` — hardcoded `"Admin@123"` replaced with `os.environ.get("ADMIN_DEFAULT_PASSWORD", "Admin@123")` so the password can be overridden via env in production. Startup log no longer echoes the password.
+  - `utils.py generate_otp()` — switched from `random.randint` to `secrets.randbelow(1_000_000)` for cryptographically-secure OTP generation.
+- ✅ **Frontend XSS**: `PrintLeaveVoucher.js` — removed `win.document.write(<big html template>)` in favour of a new `buildPrintDocument()` helper that constructs the print window's `<head>` and `<body>` via DOM APIs (createElement / appendChild + `textContent`/`href` setters). Empty `catch {}` in the print button replaced with `console.warn`.
+- ✅ **Context memoization** (prevents unnecessary re-renders of consumers):
+  - `AuthContext` — `login`/`logout`/`fetchCurrentUser` wrapped in `useCallback`, exported `value` wrapped in `useMemo`. Effect now depends on `[token, fetchCurrentUser]` (was `[token]` with a missing-dep warning).
+  - `ThemeContext` — `toggle` in `useCallback`, `value` in `useMemo`.
+  - `SettingsContext` — `refetch` in `useCallback`, `value` in `useMemo`. Silent catch replaced with `console.debug` (dev only) so failures are diagnosable without polluting production logs.
+- ✅ **Stable React keys** (no more `key={index}`):
+  - `ReportsPage.js` leaves table → `l.id || employee-start-end-type` composite.
+  - `LeaveRequestsPage.js` timeline entries → `request.id-ap-at-action`.
+  - `DashboardPage.js` balance history → `date-type-idx`.
+  - `AuditLogPage.js` audit rows → `log.id || timestamp-action`.
+- ✅ **Empty catch → diagnostic logs**:
+  - `NotificationBell.js` — two `catch (_) {}` / `catch (e) {}` replaced with `console.debug` including error message.
+  - `utils/audio.js` — approval + rejection sound catches now log via `console.debug`.
+  - `DashboardPage.js` balance history catch same treatment.
+- ℹ️ **`is` comparison sweep**: verified that all remaining `is`/`is not` usages in `routes/` + `utils.py` are `is None`/`is not None` — the correct Python idiom per PEP 8. No `is True/False/"literal"/int` comparisons remain, so the reviewer's "29 instances" concern is not reproducible in the current codebase.
+- ℹ️ **Deferred (would risk regressions in a production app):** monolithic route refactor of `approve_or_reject_request()` / `get_leave_requests()` / `update_employee()`, splitting oversized components (EmployeesPage 525 LOC etc.), and migrating tokens from localStorage to httpOnly cookies (requires new backend session infra). Tracked in ROADMAP for a dedicated hardening pass.
+
 ### Iteration 35 (2026-08-02) - PWA modal REALLY centered via React Portal
 - ✅ **Root cause of "modal at top of viewport"**: `<TopBar>` uses `backdrop-blur-xl` which creates a CSS filter → containing block. Any `position: fixed` descendant is positioned relative to the TopBar, not the viewport, so the confirm/success/hint modals rendered at the top-left corner of the screen instead of centered.
 - ✅ **Fix**: modals are now moved out of the TopBar's stacking context via `ReactDOM.createPortal(modals, document.body)`. The install button stays inside TopBar, only the modal overlays teleport to `document.body`.

@@ -36,11 +36,15 @@ const NotificationBell = () => {
               playApprovalSound();
             }
           }
-        } catch (_) {}
+        } catch (err) {
+          console.debug('Notification peek failed:', err?.message);
+        }
       }
       lastUnreadRef.current = newUnread;
       initializedRef.current = true;
-    } catch (e) {}
+    } catch (err) {
+      console.debug('Notification counts fetch failed:', err?.message);
+    }
   };
 
   useEffect(() => {

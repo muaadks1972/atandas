@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import api from '../api/axios';
 
 const SettingsContext = createContext(null);
@@ -49,24 +49,29 @@ export const SettingsProvider = ({ children }) => {
     }
   };
 
-  const refetch = async () => {
+  const refetch = useCallback(async () => {
     try {
       const res = await api.get('/settings');
       const merged = { ...DEFAULTS, ...res.data };
       if (!merged.leave_types || merged.leave_types.length === 0) merged.leave_types = DEFAULT_LEAVE_TYPES;
       setSettings(merged);
       applyColors(merged);
-    } catch (e) {
-      // Use defaults silently (settings API may 401 for logged-out users)
+    } catch (err) {
+      // Settings API may 401 for logged-out users — fall back silently to defaults, log for diagnostics.
+      if (process.env.NODE_ENV !== 'production') {
+        console.debug('Settings fetch failed, using defaults:', err?.message);
+      }
     } finally {
       setLoaded(true);
     }
-  };
+  }, []);
 
-  useEffect(() => { refetch(); }, []);
+  useEffect(() => { refetch(); }, [refetch]);
+
+  const value = useMemo(() => ({ settings, refetch, loaded }), [settings, refetch, loaded]);
 
   return (
-    <SettingsContext.Provider value={{ settings, refetch, loaded }}>
+    <SettingsContext.Provider value={value}>
       {children}
     </SettingsContext.Provider>
   );

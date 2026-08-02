@@ -39,7 +39,9 @@ export const playApprovalSound = () => {
     // C5 → E5 pleasant two-note chime (success feel)
     playTone(523.25, now, 240, 0.20);
     playTone(659.25, now + 0.18, 300, 0.22);
-  } catch (_) { /* ignore */ }
+  } catch (err) {
+    console.debug('Approval sound failed:', err?.message);
+  }
 };
 
 export const playRejectionSound = () => {
@@ -51,5 +53,7 @@ export const playRejectionSound = () => {
     // Two low tones descending — subtle negative feedback
     playTone(392.0, now, 220, 0.16);
     playTone(311.13, now + 0.16, 260, 0.18);
-  } catch (_) { /* ignore */ }
+  } catch (err) {
+    console.debug('Rejection sound failed:', err?.message);
+  }
 };

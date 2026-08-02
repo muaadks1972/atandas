@@ -4,6 +4,7 @@ from models import AuditLog
 import uuid
 import os
 import random
+import secrets
 import asyncio
 import logging
 from datetime import datetime, timezone, timedelta
@@ -83,7 +84,8 @@ async def ensure_monthly_credit(db, user_id: str) -> int:
 
 
 def generate_otp() -> str:
-    return f"{random.randint(0, 999999):06d}"
+    # Use cryptographically-secure RNG for security-sensitive OTP codes.
+    return f"{secrets.randbelow(1000000):06d}"
 
 
 async def send_otp_email(recipient: str, code: str, purpose: str) -> dict:

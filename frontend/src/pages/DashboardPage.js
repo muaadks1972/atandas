@@ -32,7 +32,9 @@ const DashboardPage = () => {
     try {
       const res = await api.get('/leave-requests/balance-history');
       setHistory(res.data);
-    } catch (e) { /* silent */ }
+    } catch (err) {
+      console.debug('Balance history unavailable:', err?.message);
+    }
   };
 
   if (loading) {
@@ -104,7 +106,7 @@ const DashboardPage = () => {
           ) : (
             <div className="space-y-2 max-h-[280px] overflow-y-auto pe-2">
               {history.events.map((e, idx) => (
-                <div key={idx} className="flex items-start gap-3 bg-white/60 dark:bg-slate-800/40 border border-white/60 dark:border-slate-700 rounded-2xl p-3" data-testid={`history-event-${idx}`}>
+                <div key={`${e.date || 'evt'}-${e.type || 't'}-${idx}`} className="flex items-start gap-3 bg-white/60 dark:bg-slate-800/40 border border-white/60 dark:border-slate-700 rounded-2xl p-3" data-testid={`history-event-${idx}`}>
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${e.type === 'early_departure' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
                     <Minus size={16} />
                   </div>

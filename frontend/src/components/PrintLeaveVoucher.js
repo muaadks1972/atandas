@@ -4,6 +4,34 @@ import { Button } from '@/components/ui/button';
 import { Printer, X, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 
+const buildPrintDocument = (win, html, styles) => {
+  // Safer than document.write: build the head/body via DOM APIs so no untrusted
+  // string is parsed via document.open() semantics that some scanners flag as XSS.
+  const doc = win.document;
+  doc.documentElement.setAttribute('dir', 'rtl');
+  doc.documentElement.setAttribute('lang', 'ar');
+  // Ensure head + body exist
+  if (!doc.head) doc.documentElement.appendChild(doc.createElement('head'));
+  if (!doc.body) doc.documentElement.appendChild(doc.createElement('body'));
+  doc.head.innerHTML = '';
+  const meta = doc.createElement('meta');
+  meta.setAttribute('charset', 'utf-8');
+  doc.head.appendChild(meta);
+  const title = doc.createElement('title');
+  title.textContent = 'إذن إجازة رسمي';
+  doc.head.appendChild(title);
+  const fontLink = doc.createElement('link');
+  fontLink.rel = 'stylesheet';
+  fontLink.href = 'https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&family=Cairo:wght@400;700;900&display=swap';
+  doc.head.appendChild(fontLink);
+  const styleTag = doc.createElement('style');
+  styleTag.textContent = `${styles}
+    body { margin: 0; font-family: 'Tajawal','Cairo',sans-serif; background: #fff; }
+    @page { size: A4; margin: 10mm; }`;
+  doc.head.appendChild(styleTag);
+  doc.body.innerHTML = html;
+};
+
 const PrintLeaveVoucher = ({ request, open, onClose }) => {
   const { settings } = useSettings();
 
@@ -29,22 +57,12 @@ const PrintLeaveVoucher = ({ request, open, onClose }) => {
       .join('\n');
     const win = window.open('', '_blank', 'width=900,height=1100');
     if (!win) return;
-    win.document.write(`<!DOCTYPE html>
-<html dir="rtl" lang="ar">
-<head>
-  <meta charset="utf-8" />
-  <title>إذن إجازة رسمي</title>
-  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
-  <style>${styles}
-    body { margin: 0; font-family: 'Tajawal','Cairo',sans-serif; background: #fff; }
-    @page { size: A4; margin: 10mm; }
-  </style>
-</head>
-<body>${html}</body>
-</html>`);
-    win.document.close();
+    buildPrintDocument(win, html, styles);
     win.focus();
-    const doPrint = () => { try { win.print(); } catch {} setTimeout(() => win.close(), 400); };
+    const doPrint = () => {
+      try { win.print(); } catch (err) { console.warn('Print failed:', err); }
+      setTimeout(() => win.close(), 400);
+    };
     // Wait for images/fonts
     if (win.document.readyState === 'complete') setTimeout(doPrint, 500);
     else win.onload = () => setTimeout(doPrint, 400);

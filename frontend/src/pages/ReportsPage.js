@@ -221,8 +221,8 @@ const ReportsPage = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {leaves.map((l, i) => (
-                        <tr key={i} className="border-b border-slate-100 dark:border-slate-800">
+                      {leaves.map((l) => (
+                        <tr key={l.id || `${l.employee_id}-${l.start_date}-${l.end_date}-${l.leave_type}`} className="border-b border-slate-100 dark:border-slate-800">
                           <td className="py-2 px-3 font-semibold">{l.employee_name}</td>
                           <td className="py-2 px-3">{l.employee_number}</td>
                           <td className="py-2 px-3">{cleanText(l.leave_type)}</td>
