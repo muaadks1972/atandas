@@ -180,6 +180,12 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 46 (2026-08-02) - Auto-calc days_count on `/submit-leave` (bug fix)
+- ✅ **Root cause**: `AdminSubmitLeavePage.js` stored `daysCount` in a `useState` initialised to `1`, and its `<Input onChange>` let the admin edit it freely — so when dates changed the number never updated. The other two leave forms (`LeaveRequestForm` used by employees, `DepartmentManagePage` used by section heads) already auto-computed days.
+- ✅ **Fix**: converted `daysCount` to a `useMemo` derived from `[startDate, endDate]` using `Math.ceil(Math.abs(e - s) / 86_400_000) + 1` (inclusive of both dates, matches the other two forms). The days `<Input>` is now `readOnly` with a muted background + helper text "يُحسب تلقائياً من الفرق بين التاريخين". Submission validation error updated to "تاريخ النهاية يجب أن يكون بعد تاريخ البداية".
+- ✅ **`submit()`** payload uses the computed number directly (no more `parseInt(daysCount) || 1`).
+- ✅ **`testing_agent` iteration_13 = 100% pass**: same-day=1, 5-day range=5, 6-day range=6, days field is read-only, switching to `مغادرة_مبكرة` hides days and shows hours; end-to-end submit-for-employee returned toast "تم تقديم 1 طلب بنجاح" with `days_count=3` persisted for a 2026-08-01→03 range. Testing agent also cleaned two leftover artefacts from my search_replace (duplicated JSX tail after `export default` and an obsolete `onChange={... setDaysCount ...}`) — file is now single-`export default`, `setDaysCount` no longer referenced anywhere. Other two leave forms not touched (no regression path).
+
 ### Iteration 45 (2026-08-02) - Edit-Employee dialog parity with Add-Employee
 - ✅ **`EmployeeUpdate` widened** in `employee_routes.py` to also accept `phone`, `job_title`, `annual_balance`, `sick_balance`, `emergency_balance`. Balances are `$set` via `leave_balances.<field>` dot-notation, clamped to `max(0, int(...))`.
 - ✅ **Frontend `openEdit()`** now snapshots the full employee object: `phone`, `job_title`, `employee_number` (read-only), and `leave_balances.annual` — so every field the add-form sets is now editable.
