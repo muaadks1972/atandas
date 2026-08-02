@@ -180,6 +180,24 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 32 (2026-08-02) - Login credit + responsive polish across breakpoints
+- ✅ **Developer credit on `/login`**: new `data-testid="login-developer-credit"` block below the admin hint — "مطور النظام — المهندس معاد كاظم" plus © year and system name. Matches the footer used inside the app.
+- ✅ **Login card responsive tightening**:
+  - Outer padding: `p-3 sm:p-4` (was p-4). Card padding: `p-5 sm:p-8 md:p-10` (was p-8 sm:p-10) so it fits comfortably at 320-390px viewports.
+  - Logo: `w-20 h-20 sm:w-28 sm:h-28 md:w-32 md:h-32` (was fixed w-32/h-32).
+  - Title: `text-xl sm:text-2xl md:text-3xl` (was text-3xl) — no more overflow on small screens.
+  - Decorative blurred circles hidden below sm to save GPU + prevent layout shift.
+  - Form spacing: `space-y-4 sm:space-y-6`.
+- ✅ **DashboardLayout responsive fix**:
+  - Added `overflow-x-hidden` on layout root + `w-full min-w-0` on main + inner children — prevents child components (tables, cards with long Arabic) from causing horizontal scroll on narrow phones.
+  - Padding: `p-3 sm:p-6 md:p-8` (was p-4 sm:p-8). Top padding `pt-20 sm:pt-24` — accommodates the shorter TopBar on mobile.
+- ✅ **DashboardPage layout**:
+  - Welcome card: `p-4 sm:p-6`, headline `text-2xl sm:text-3xl`.
+  - KPI section headline `text-lg sm:text-xl`; KPI grid is now `grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6` (was col-1/md-2/lg-4) — mobile shows 2 tight cards per row instead of full-width stacked.
+  - Quick-actions grid `grid-cols-1 sm:grid-cols-2 lg:grid-cols-3` (was col-1/md-3).
+- ✅ **KPICard responsive**:
+  - `p-4 sm:p-6`, min-width guards on text container, icon shrinks (`w-11 h-11 sm:w-14 sm:h-14`, size 22 → 28), value scales `text-2xl sm:text-3xl`. Long Arabic labels truncate cleanly instead of pushing icon off the card.
+
 ### Iteration 31 (2026-08-01) - Exclude واجب_رسمي (Official Duty) from leave reports
 - ✅ **Business rule enforced**: "الواجب الرسمي لا يعتبر من الإجازات، لا يُطرح من الرصيد، ولا يُجمع مع إجمالي الإجازات". The type already had `deducts_from_balance=False` so balance was untouched. Now aggregation totals also ignore it.
 - ✅ **`_filter_leaves`** (used by `/reports/leaves`, CSV, Excel, PDF exports) adds `"leave_type": {"$nin": ["واجب_رسمي", "مغادرة_مبكرة"]}` — the leaves list no longer contains official-duty requests, so total counts, per-status counts, and exported files drop them.

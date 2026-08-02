@@ -41,12 +41,12 @@ const ProtectedRoute = ({ children }) => {
 };
 
 const DashboardLayout = ({ children }) => (
-  <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100" data-testid="dashboard-layout">
+  <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 overflow-x-hidden" data-testid="dashboard-layout">
     <Sidebar />
     <TopBar />
     <NotificationBell />
-    <main className="flex-1 mr-0 sm:mr-64 p-4 sm:p-8 pt-24 flex flex-col">
-      <div className="flex-1">{children}</div>
+    <main className="flex-1 w-full min-w-0 mr-0 sm:mr-64 p-3 sm:p-6 md:p-8 pt-20 sm:pt-24 flex flex-col">
+      <div className="flex-1 w-full min-w-0">{children}</div>
       <Footer />
     </main>
   </div>
