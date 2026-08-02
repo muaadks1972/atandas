@@ -79,7 +79,10 @@ const PWAInstallBanner = () => {
       }
       return;
     }
-    // Trigger the manual-steps modal by clicking the topbar/login install button if it exists.
+    // No native prompt was captured — on iOS (Safari) that's expected; on Android
+    // Chrome it can mean PWA criteria aren't met yet or the site is opened inside
+    // an in-app browser (Facebook, Instagram, WebView). Fall back to the manual
+    // steps modal via the existing install button.
     const btn = document.querySelector('[data-testid="pwa-install-button"]');
     if (btn) btn.click();
   };

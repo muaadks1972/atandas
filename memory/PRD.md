@@ -180,6 +180,12 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 41 (2026-08-02) - Direct one-tap install (no more confirmation modal)
+- ✅ **Removed the confirmation modal step** for browsers that expose the native install prompt. `PWAInstallButton.handleClick()` now calls `confirmInstall()` directly when `deferredPrompt` exists — the browser's own install dialog fires immediately after a single click. Chrome/Edge/Android users tap "تثبيت" once and the OS-level install sheet appears.
+- ✅ **Auto-open of the confirm modal removed**: the `beforeinstallprompt` handler no longer sets a timer to open the confirm dialog. Same for the iOS auto-hint — it was opening the "3-steps" modal on every session and became noisy. The persistent `PWAInstallBanner` (Iteration 40) is now the sole passive affordance; the modal only opens as a fallback when no native prompt is available (iOS Safari, in-app browsers).
+- ✅ **Banner comment reworded** in `PWAInstallBanner.install()` — clarifies the fallback path (iOS/in-app browsers/PWA criteria not yet met) that delegates to the topbar's install button so users still get device-appropriate guidance.
+- ℹ️ Success modal still fires on `appinstalled`, so users see a green "تم التثبيت بنجاح!" confirmation once the OS finishes the install.
+
 ### Iteration 40 (2026-08-02) - Full PWA affordance on public + inside app
 - ✅ **Install button on login screen**: `LoginPage.js` now imports and renders `<PWAInstallButton />` under the developer credit — anyone opening the URL on mobile sees the install CTA before even logging in.
 - ✅ **New `<PWAInstallBanner />` component**: a persistent floating banner (fixed bottom-right on ≥sm, full-width bottom card on mobile) that shows on the login screen and on every page inside the app when the PWA is installable. Contains a large "تثبيت" button + an X to dismiss. When the browser fires `beforeinstallprompt`, the banner captures it and can call `prompt()` directly; on iOS Safari (which never fires that event) the banner shows anyway on mobile UAs and delegates to the existing manual-steps modal via the topbar's `pwa-install-button`.

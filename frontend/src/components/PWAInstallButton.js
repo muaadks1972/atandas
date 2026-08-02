@@ -51,11 +51,6 @@ const PWAInstallButton = () => {
     const onBeforeInstall = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
-      // Auto-open the centered confirmation modal after a short delay
-      // so the employee sees the install offer immediately after opening the app.
-      if (shouldAutoPrompt() && !isStandalone()) {
-        autoPromptTimer.current = setTimeout(() => setShowConfirm(true), PWA_AUTO_PROMPT_DELAY_MS);
-      }
     };
     const onInstalled = () => {
       setInstalled(true);
@@ -67,12 +62,6 @@ const PWAInstallButton = () => {
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onInstalled);
 
-    // iOS Safari never fires beforeinstallprompt — show the manual hint automatically
-    // (once every 7 days) so iPhone/iPad users also see how to install.
-    if (detectDevice() === 'ios' && !isStandalone() && shouldAutoPrompt()) {
-      autoPromptTimer.current = setTimeout(() => setShowIOSHint(true), PWA_AUTO_PROMPT_DELAY_MS);
-    }
-
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('appinstalled', onInstalled);
@@ -83,12 +72,14 @@ const PWAInstallButton = () => {
   if (installed && !showSuccess) return null;
 
   const handleClick = () => {
-    // Always show a centered confirmation modal first so the user gets a clear message.
+    // Direct install: if the browser handed us a native prompt, fire it immediately.
+    // No confirmation modal, no instructions modal — one tap installs.
     if (deferredPrompt) {
-      setShowConfirm(true);
+      confirmInstall();
       return;
     }
-    // No native prompt available → show manual steps modal (already centered).
+    // Only when there is no native prompt do we fall back to the device-specific
+    // manual instructions (iOS Safari, or desktop browsers without install support).
     setShowIOSHint(true);
   };
 
