@@ -126,12 +126,6 @@ const LoginPage = () => {
           </button>
         </form>
 
-        <div className="mt-6 p-4 bg-blue-50/50 rounded-2xl border border-blue-200/50">
-          <p className="text-xs text-slate-600 text-center">
-            <strong>حساب المدير:</strong> admin / Admin@123
-          </p>
-        </div>
-
         <div className="mt-4 pt-4 border-t border-white/50 dark:border-slate-700/60 text-center" data-testid="login-developer-credit">
           <div className="flex items-center justify-center gap-2 text-xs text-slate-600 dark:text-slate-400 flex-wrap">
             <span className="font-semibold">مطور النظام</span>
