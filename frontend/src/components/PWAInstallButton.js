@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Smartphone, Share, MoreVertical, PlusCircle, Monitor, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Download, Smartphone, Share, MoreVertical, PlusCircle, Monitor, X, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const isStandalone = () => {
@@ -20,6 +21,9 @@ const PWAInstallButton = () => {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [installed, setInstalled] = useState(isStandalone());
   const [showIOSHint, setShowIOSHint] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
     const onBeforeInstall = (e) => {
@@ -29,6 +33,8 @@ const PWAInstallButton = () => {
     const onInstalled = () => {
       setInstalled(true);
       setDeferredPrompt(null);
+      setShowConfirm(false);
+      setShowSuccess(true);
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onInstalled);
@@ -38,40 +44,43 @@ const PWAInstallButton = () => {
     };
   }, []);
 
-  if (installed) return null;
+  if (installed && !showSuccess) return null;
 
-  const handleClick = async () => {
+  const handleClick = () => {
+    // Always show a centered confirmation modal first so the user gets a clear message.
     if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      if (choice.outcome === 'accepted') setInstalled(true);
-      setDeferredPrompt(null);
+      setShowConfirm(true);
       return;
     }
-    if (detectDevice() === 'ios') {
+    // No native prompt available → show manual steps modal (already centered).
+    setShowIOSHint(true);
+  };
+
+  const confirmInstall = async () => {
+    if (!deferredPrompt) {
+      setShowConfirm(false);
       setShowIOSHint(true);
       return;
     }
-    // Fallback for browsers that never fired beforeinstallprompt
-    setShowIOSHint(true);
+    setInstalling(true);
+    try {
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setInstalled(true);
+        setShowSuccess(true);
+      }
+    } finally {
+      setDeferredPrompt(null);
+      setInstalling(false);
+      setShowConfirm(false);
+    }
   };
 
   const device = detectDevice();
 
-  return (
+  const modals = (
     <>
-      <Button
-        onClick={handleClick}
-        variant="outline"
-        size="sm"
-        className="border-primary/40 text-primary hover:bg-primary/10 gap-2"
-        data-testid="pwa-install-button"
-        title="تثبيت التطبيق على جهازك"
-      >
-        <Download size={16} />
-        <span className="hidden sm:inline">تثبيت التطبيق</span>
-      </Button>
-
       {showIOSHint && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
@@ -192,6 +201,96 @@ const PWAInstallButton = () => {
           </div>
         </div>
       )}
+
+      {showConfirm && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => !installing && setShowConfirm(false)}
+          data-testid="pwa-confirm-modal"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative bg-white dark:bg-slate-900 max-w-sm w-full p-6 sm:p-7 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl text-center"
+          >
+            <div className="mx-auto w-20 h-20 rounded-3xl bg-primary/10 flex items-center justify-center text-primary mb-4">
+              <Download size={40} />
+            </div>
+            <h3 className="font-bold text-xl text-slate-900 dark:text-slate-100 mb-2">تثبيت التطبيق على جهازك</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mb-6 leading-relaxed">
+              سيتم تثبيت <strong>نظام إدارة الإجازات</strong> كتطبيق مستقل على جهازك. هل تريد المتابعة؟
+            </p>
+            <div className="flex gap-3">
+              <Button
+                onClick={() => setShowConfirm(false)}
+                variant="outline"
+                disabled={installing}
+                className="flex-1 h-12 text-base"
+                data-testid="pwa-confirm-cancel"
+              >
+                إلغاء
+              </Button>
+              <Button
+                onClick={confirmInstall}
+                disabled={installing}
+                className="flex-1 h-12 bg-primary hover:bg-primary/90 text-white text-base font-bold gap-2"
+                data-testid="pwa-confirm-install"
+              >
+                <Download size={18} />
+                {installing ? 'جاري التثبيت...' : 'نعم، ثبّت الآن'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSuccess && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => setShowSuccess(false)}
+          data-testid="pwa-success-modal"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative bg-white dark:bg-slate-900 max-w-sm w-full p-6 sm:p-7 rounded-3xl border-2 border-emerald-400/60 shadow-2xl text-center"
+          >
+            <div className="mx-auto w-20 h-20 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 mb-4 animate-bounce">
+              <CheckCircle2 size={44} />
+            </div>
+            <h3 className="font-bold text-xl text-emerald-700 dark:text-emerald-300 mb-2">تم التثبيت بنجاح!</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300 mb-6">
+              يمكنك الآن فتح <strong>نظام إدارة الإجازات</strong> مباشرة من شاشتك الرئيسية.
+            </p>
+            <Button
+              onClick={() => setShowSuccess(false)}
+              className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold"
+              data-testid="pwa-success-close"
+            >
+              رائع
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <>
+      <Button
+        onClick={handleClick}
+        variant="outline"
+        size="sm"
+        className="border-primary/40 text-primary hover:bg-primary/10 gap-2"
+        data-testid="pwa-install-button"
+        title="تثبيت التطبيق على جهازك"
+      >
+        <Download size={16} />
+        <span className="hidden sm:inline">تثبيت التطبيق</span>
+      </Button>
+      {typeof document !== 'undefined' ? createPortal(modals, document.body) : null}
     </>
   );
 };

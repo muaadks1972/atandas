@@ -180,6 +180,17 @@
   - Each department/section row shows chips summarising active flags plus a ⚙︎ button that opens an edit dialog to toggle the settings anytime.
 - ✅ **Verified via curl**: dept with `skip_senior_stage=true` — dept manager approving a 20-day leave jumps directly to APPROVED_FINAL and deducts balance (40→20); `department_manager_name` correctly enriched.
 
+### Iteration 35 (2026-08-02) - PWA modal REALLY centered via React Portal
+- ✅ **Root cause of "modal at top of viewport"**: `<TopBar>` uses `backdrop-blur-xl` which creates a CSS filter → containing block. Any `position: fixed` descendant is positioned relative to the TopBar, not the viewport, so the confirm/success/hint modals rendered at the top-left corner of the screen instead of centered.
+- ✅ **Fix**: modals are now moved out of the TopBar's stacking context via `ReactDOM.createPortal(modals, document.body)`. The install button stays inside TopBar, only the modal overlays teleport to `document.body`.
+- ✅ **Verified via Playwright** at 390×844: `pwa-confirm-modal` bounding box center = (195, 422), viewport center = (195, 422) → offset X=0.0px, Y=0.0px. Truly centered.
+
+### Iteration 34 (2026-08-02) - PWA install confirm + success modals (centered)
+- ✅ **Confirmation modal before native prompt**: clicking the install button no longer fires the browser's native install banner directly (which lives at the bottom of the screen on Android and is easy to miss). Instead a centered dialog opens with an animated Download icon, big header "تثبيت التطبيق على جهازك", clear body copy, and two buttons: `pwa-confirm-cancel` (إلغاء) + `pwa-confirm-install` (نعم، ثبّت الآن). The native prompt only fires when the user explicitly confirms.
+- ✅ **Success modal after install**: `appinstalled` event now switches to a centered success dialog with green CheckCircle2 (animated bounce) + "تم التثبيت بنجاح!" and a "رائع" button. Users get an unmistakable confirmation the install worked.
+- ✅ **Installing state**: while `deferredPrompt.prompt()` is awaiting the user's decision, both buttons disable and the primary button shows "جاري التثبيت..." so accidental double-taps are safe.
+- ✅ Manual-instructions modal (iOS / Android / desktop hint) still opens directly when no `beforeinstallprompt` was captured — no regression.
+
 ### Iteration 33 (2026-08-02) - PWA install popup centered + device-aware on mobile
 - ✅ **Modal centering on all screens**: outer wrapper switched from `flex items-end sm:items-center` to `flex items-center` — the install dialog now appears in the middle of the screen on mobile too, instead of glued to the bottom.
 - ✅ **Device auto-detection**: new `detectDevice()` returns `ios | android | desktop` and only the matching steps are shown, so users don't scroll through irrelevant instructions.
