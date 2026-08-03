@@ -9,6 +9,12 @@
 ### Iteration 14 (2026-08-03) - Scoped Password Reset
 - ✅ **Scoped password reset**: `POST /api/employees/{id}/reset-password` now allows Admin (any employee), Department Manager (`رئيس_قسم`, only employees in same department), and Independent Section Head (`رئيس_شعبة` whose section has no `department_id`, only employees in same section). All other roles get 403. Verified via curl matrix (same-dept ✅, cross-dept 403, same-section ✅, cross-section 403).
 
+### Iteration 17 (2026-08-03) - Employee Transfer between units
+- ✅ **`PATCH /api/employees/{id}/transfer`** rewritten to accept JSON body `{new_department_id, new_section_id, reset_direct_manager}`. Admin-only. Validates: destination exists, section must belong to selected department (or be independent when no dept), rejects same-destination, rejects empty body. Automatically clears `direct_manager_id` on transfer. All employee-linked records (leaves, attendance, notifications, audit) follow the employee since they key on `employee_id`.
+- ✅ **UI: Transfer button** (ArrowRightLeft icon, indigo) added to employees table for admins only. Opens a dedicated Transfer Dialog showing the current unit, then Department + Section selects (dependent on department choice, with "بدون قسم" option that limits sections to independent ones). Success toast displays "from → to" labels.
+- Verified: full transfer matrix via curl — dept→dept+section 200, dept→independent 200, same-destination 400, invalid dept+independent-section combo 400, empty body 400, non-admin 403. Employee leave count preserved after transfer.
+
+
 ### Iteration 16 (2026-08-03) - Sequence # + Unit name in all reports
 - ✅ **Added التسلسل + القسم/الشعبة** to every report (UI tables + Excel + PDF):
   - Leaves report (`/api/reports/leaves*`): new `ت` column + `القسم/الشعبة` column in UI, CSV, Excel and PDF.

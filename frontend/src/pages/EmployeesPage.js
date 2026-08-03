@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
-import { Users, UserPlus, Upload, Download, Pencil, Trash2, KeyRound } from 'lucide-react';
+import { Users, UserPlus, Upload, Download, Pencil, Trash2, KeyRound, ArrowRightLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -27,6 +27,8 @@ const EmployeesPage = () => {
   const [editingEmployee, setEditingEmployee] = useState(null);
   const [resetPasswordFor, setResetPasswordFor] = useState(null);
   const [newPassword, setNewPassword] = useState('');
+  const [transferFor, setTransferFor] = useState(null);
+  const [transferTarget, setTransferTarget] = useState({ department_id: '', section_id: '' });
 
   const [newEmployee, setNewEmployee] = useState({
     full_name: '', username: '', email: '', password: '',
@@ -222,6 +224,31 @@ const EmployeesPage = () => {
       fetchAll();
     } catch (error) {
       toast.error(error.response?.data?.detail || 'فشل تعيين كلمة المرور');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleTransfer = async (e) => {
+    e.preventDefault();
+    if (!transferTarget.department_id && !transferTarget.section_id) {
+      toast.error('اختر القسم أو الشعبة الراسية للوجهة الجديدة');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const payload = {
+        new_department_id: transferTarget.department_id || null,
+        new_section_id: transferTarget.section_id || null,
+        reset_direct_manager: true,
+      };
+      const res = await api.patch(`/employees/${transferFor.id}/transfer`, payload);
+      toast.success(`تم النقل: ${res.data.from?.label} → ${res.data.to?.label}`);
+      setTransferFor(null);
+      setTransferTarget({ department_id: '', section_id: '' });
+      fetchAll();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'فشل نقل الموظف');
     } finally {
       setSubmitting(false);
     }
@@ -524,6 +551,11 @@ const EmployeesPage = () => {
                             <Pencil size={14} />
                           </Button>
                         )}
+                        {isAdmin && (
+                          <Button size="sm" variant="outline" className="h-8 px-2 border-indigo-400 text-indigo-700 hover:bg-indigo-50" onClick={() => { setTransferFor(employee); setTransferTarget({ department_id: '', section_id: '' }); }} data-testid={`transfer-employee-${employee.id}`} title="نقل إلى قسم/شعبة أخرى">
+                            <ArrowRightLeft size={14} />
+                          </Button>
+                        )}
                         <Button size="sm" variant="outline" className="h-8 px-2 border-amber-400 text-amber-700 hover:bg-amber-50" onClick={() => { setResetPasswordFor(employee); setNewPassword(''); }} data-testid={`reset-password-${employee.id}`} title="إعادة تعيين كلمة المرور">
                           <KeyRound size={14} />
                         </Button>
@@ -661,6 +693,81 @@ const EmployeesPage = () => {
                 <Button type="button" variant="outline" onClick={() => setEditingEmployee(null)}>إلغاء</Button>
                 <Button type="submit" disabled={submitting} className="bg-primary hover:bg-primary-hover" data-testid="submit-edit-employee">
                   {submitting ? 'جاري الحفظ...' : 'حفظ التعديلات'}
+                </Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Transfer Employee Dialog */}
+      <Dialog open={!!transferFor} onOpenChange={(open) => { if (!open) { setTransferFor(null); setTransferTarget({ department_id: '', section_id: '' }); } }}>
+        <DialogContent className="glass-card-dense max-w-lg" data-testid="transfer-employee-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-2xl flex items-center gap-2"><ArrowRightLeft size={22} className="text-indigo-600" /> نقل الموظف</DialogTitle>
+            <DialogDescription>
+              {transferFor && `الموظف: ${transferFor.full_name} (${transferFor.employee_number})`}
+            </DialogDescription>
+          </DialogHeader>
+          {transferFor && (
+            <form onSubmit={handleTransfer} className="space-y-4">
+              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-sm">
+                <p className="font-semibold text-slate-700 mb-1">الموقع الحالي:</p>
+                <p className="text-slate-600">
+                  {(() => {
+                    const d = departments.find(x => x.id === transferFor.department_id);
+                    const s = sections.find(x => x.id === transferFor.section_id);
+                    const parts = [];
+                    if (d) parts.push(`قسم: ${d.name_ar}`);
+                    if (s) parts.push(`شعبة: ${s.name_ar}${!s.department_id ? ' (راسية)' : ''}`);
+                    return parts.join(' / ') || 'بدون وحدة';
+                  })()}
+                </p>
+                <p className="text-xs text-slate-500 mt-2">ملاحظة: كل بيانات الموظف (الإجازات، الحضور، الرصيد، الطلبات، سجل التدقيق) تنتقل معه تلقائياً — لأنها مرتبطة برقم الموظف.</p>
+              </div>
+
+              <div>
+                <Label className="font-semibold mb-2 block">القسم الجديد</Label>
+                <Select
+                  value={transferTarget.department_id || 'none'}
+                  onValueChange={(v) => setTransferTarget({ department_id: v === 'none' ? '' : v, section_id: '' })}
+                >
+                  <SelectTrigger data-testid="transfer-department-select"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">بدون قسم (شعبة راسية)</SelectItem>
+                    {departments.map(d => <SelectItem key={d.id} value={d.id}>{d.name_ar}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label className="font-semibold mb-2 block">الشعبة الجديدة</Label>
+                <Select
+                  value={transferTarget.section_id || 'none'}
+                  onValueChange={(v) => setTransferTarget({ ...transferTarget, section_id: v === 'none' ? '' : v })}
+                >
+                  <SelectTrigger data-testid="transfer-section-select"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">بدون شعبة</SelectItem>
+                    {(transferTarget.department_id
+                      ? sections.filter(s => s.department_id === transferTarget.department_id)
+                      : sections.filter(s => !s.department_id)
+                    ).map(s => (
+                      <SelectItem key={s.id} value={s.id}>{s.name_ar}{!s.department_id ? ' — شعبة راسية' : ''}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-slate-500 mt-1">
+                  {transferTarget.department_id
+                    ? 'اختر شعبة تابعة للقسم الجديد (اختياري)'
+                    : 'اختر شعبة راسية (شعبة بدون قسم أعلى)'}
+                </p>
+              </div>
+
+              <div className="flex gap-3 justify-end pt-2">
+                <Button type="button" variant="outline" onClick={() => { setTransferFor(null); setTransferTarget({ department_id: '', section_id: '' }); }}>إلغاء</Button>
+                <Button type="submit" disabled={submitting} className="bg-indigo-600 hover:bg-indigo-700 text-white" data-testid="submit-transfer-employee">
+                  {submitting ? 'جاري النقل...' : 'تأكيد النقل'}
                 </Button>
               </div>
             </form>

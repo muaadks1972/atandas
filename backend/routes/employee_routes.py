@@ -185,30 +185,101 @@ async def bulk_import_employees(
         "errors": errors
     }
 
+class EmployeeTransfer(BaseModel):
+    new_department_id: Optional[str] = None
+    new_section_id: Optional[str] = None
+    reset_direct_manager: bool = True
+
+
 @router.patch("/{employee_id}/transfer")
 async def transfer_employee(
     employee_id: str,
-    department_id: str,
-    section_id: str,
-    request: Request
+    data: EmployeeTransfer,
+    request: Request,
 ):
+    """Transfer an employee to another department or independent section.
+    All records tied to `employee_id` (leaves, attendance, notifications, audit) follow automatically.
+    - `new_department_id` + `new_section_id` are optional. Provide at least one (or explicitly `null` for none).
+    - Validates that a chosen section belongs to the chosen department, or is independent when no department is chosen.
+    - By default clears `direct_manager_id` because the old manager is usually no longer applicable.
+    """
     db = request.state.db
     admin = await get_current_user(request)
     if admin.role != UserRole.ADMIN:
         raise HTTPException(status_code=403, detail="ليس لديك صلاحية نقل الموظفين")
-    
+
     employee = await db.users.find_one({"id": employee_id}, {"_id": 0})
     if not employee:
         raise HTTPException(status_code=404, detail="الموظف غير موجود")
-    
-    await db.users.update_one(
-        {"id": employee_id},
-        {"$set": {"department_id": department_id, "section_id": section_id}}
+
+    new_dept_id = data.new_department_id or None
+    new_section_id = data.new_section_id or None
+
+    if not new_dept_id and not new_section_id:
+        raise HTTPException(status_code=400, detail="اختر القسم أو الشعبة الراسية للوجهة الجديدة")
+
+    if new_dept_id:
+        dept = await db.departments.find_one({"id": new_dept_id}, {"_id": 0})
+        if not dept:
+            raise HTTPException(status_code=404, detail="القسم الجديد غير موجود")
+    if new_section_id:
+        section = await db.sections.find_one({"id": new_section_id}, {"_id": 0})
+        if not section:
+            raise HTTPException(status_code=404, detail="الشعبة الجديدة غير موجودة")
+        section_dept = section.get("department_id") or None
+        if new_dept_id and section_dept and section_dept != new_dept_id:
+            raise HTTPException(status_code=400, detail="الشعبة المختارة لا تتبع القسم الجديد")
+        if new_dept_id and not section_dept:
+            raise HTTPException(status_code=400, detail="الشعبة الراسية لا تتبع أي قسم — أزل القسم لنقل الموظف إليها")
+        if not new_dept_id and section_dept:
+            # Section belongs to a department but caller didn't send it — auto-fill it
+            new_dept_id = section_dept
+
+    src_dept = employee.get("department_id")
+    src_section = employee.get("section_id")
+    if src_dept == new_dept_id and src_section == new_section_id:
+        raise HTTPException(status_code=400, detail="الموظف موجود بالفعل في هذه الوجهة")
+
+    update_fields = {
+        "department_id": new_dept_id,
+        "section_id": new_section_id,
+    }
+    if data.reset_direct_manager:
+        update_fields["direct_manager_id"] = None
+
+    await db.users.update_one({"id": employee_id}, {"$set": update_fields})
+
+    # Human-readable audit trail with old & new unit names
+    async def _unit_label(dept_id, section_id):
+        parts = []
+        if dept_id:
+            d = await db.departments.find_one({"id": dept_id}, {"_id": 0, "name_ar": 1})
+            parts.append(f"قسم: {(d or {}).get('name_ar', dept_id)}")
+        if section_id:
+            s = await db.sections.find_one({"id": section_id}, {"_id": 0, "name_ar": 1})
+            parts.append(f"شعبة: {(s or {}).get('name_ar', section_id)}")
+        return " / ".join(parts) if parts else "بدون وحدة"
+
+    src_label = await _unit_label(src_dept, src_section)
+    dst_label = await _unit_label(new_dept_id, new_section_id)
+    await log_audit(
+        db, admin.id, "نقل_موظف",
+        f"نقل الموظف {employee['full_name']} من ({src_label}) إلى ({dst_label})", request,
     )
-    
-    await log_audit(db, admin.id, "نقل_موظف", f"نقل الموظف {employee['full_name']} إلى قسم/شعبة جديدة", request)
-    
-    return {"message": "تم نقل الموظف بنجاح"}
+
+    updated = await db.users.find_one({"id": employee_id}, {"_id": 0})
+    return {
+        "message": "تم نقل الموظف بنجاح",
+        "from": {"department_id": src_dept, "section_id": src_section, "label": src_label},
+        "to": {"department_id": new_dept_id, "section_id": new_section_id, "label": dst_label},
+        "employee": {
+            "id": updated["id"],
+            "full_name": updated["full_name"],
+            "department_id": updated.get("department_id"),
+            "section_id": updated.get("section_id"),
+            "direct_manager_id": updated.get("direct_manager_id"),
+        },
+    }
 
 
 class EmployeeUpdate(BaseModel):
