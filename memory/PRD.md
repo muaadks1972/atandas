@@ -9,6 +9,13 @@
 ### Iteration 14 (2026-08-03) - Scoped Password Reset
 - ✅ **Scoped password reset**: `POST /api/employees/{id}/reset-password` now allows Admin (any employee), Department Manager (`رئيس_قسم`, only employees in same department), and Independent Section Head (`رئيس_شعبة` whose section has no `department_id`, only employees in same section). All other roles get 403. Verified via curl matrix (same-dept ✅, cross-dept 403, same-section ✅, cross-section 403).
 
+### Iteration 18 (2026-08-03) - Auto-notify on transfer
+- ✅ **Auto-assign new direct manager** on transfer: `transfer_employee` now resolves the destination unit's active `رئيس_قسم` (or `رئيس_شعبة` for independent sections) and writes them into `direct_manager_id`. Future leave requests route correctly without manual re-linking.
+- ✅ **Welcome notification** created for the transferred employee: `type=نقل_موظف`, message includes the new unit label + new direct manager name. The employee sees it instantly in their bell/notifications page.
+- ✅ **"New team member" notification** for the new manager (`type=انضمام_موظف`) so they know a request pipeline is coming their way.
+- Verified via curl: HR dept transfer wired manager `cf71a240…` (رئيس قسم HR) into the employee record; independent IT section transfer wired `803f3ffa…` (رئيس شعبة IT); manager IT received "انضم إلى فريقك" notification.
+
+
 ### Iteration 17 (2026-08-03) - Employee Transfer between units
 - ✅ **`PATCH /api/employees/{id}/transfer`** rewritten to accept JSON body `{new_department_id, new_section_id, reset_direct_manager}`. Admin-only. Validates: destination exists, section must belong to selected department (or be independent when no dept), rejects same-destination, rejects empty body. Automatically clears `direct_manager_id` on transfer. All employee-linked records (leaves, attendance, notifications, audit) follow the employee since they key on `employee_id`.
 - ✅ **UI: Transfer button** (ArrowRightLeft icon, indigo) added to employees table for admins only. Opens a dedicated Transfer Dialog showing the current unit, then Department + Section selects (dependent on department choice, with "بدون قسم" option that limits sections to independent ones). Success toast displays "from → to" labels.

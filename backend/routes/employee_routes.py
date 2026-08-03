@@ -3,7 +3,7 @@ from pydantic import BaseModel
 from models import UserCreate, UserResponse, UserRole, User
 from routes.auth_routes import get_current_user
 from auth import get_password_hash
-from utils import log_audit
+from utils import log_audit, create_notification
 from datetime import datetime, timezone
 import uuid
 import csv
@@ -249,6 +249,24 @@ async def transfer_employee(
 
     await db.users.update_one({"id": employee_id}, {"$set": update_fields})
 
+    # Resolve the new direct manager of the destination unit (if any)
+    new_manager = None
+    if new_dept_id:
+        new_manager = await db.users.find_one(
+            {"role": UserRole.DEPARTMENT_MANAGER.value, "department_id": new_dept_id, "is_active": True},
+            {"_id": 0, "id": 1, "full_name": 1},
+        )
+    if not new_manager and new_section_id:
+        new_manager = await db.users.find_one(
+            {"role": UserRole.SECTION_MANAGER.value, "section_id": new_section_id, "is_active": True},
+            {"_id": 0, "id": 1, "full_name": 1},
+        )
+    # Link the transferred employee to that manager for approvals
+    if new_manager and data.reset_direct_manager:
+        await db.users.update_one(
+            {"id": employee_id}, {"$set": {"direct_manager_id": new_manager["id"]}}
+        )
+
     # Human-readable audit trail with old & new unit names
     async def _unit_label(dept_id, section_id):
         parts = []
@@ -266,6 +284,18 @@ async def transfer_employee(
         db, admin.id, "نقل_موظف",
         f"نقل الموظف {employee['full_name']} من ({src_label}) إلى ({dst_label})", request,
     )
+
+    # Welcome notification for the employee
+    manager_line = f" - مسؤولك المباشر: {new_manager['full_name']}" if new_manager else " - لم يُحدَّد مسؤول مباشر بعد"
+    welcome_msg = f"مرحباً بك في وجهتك الجديدة: {dst_label}.{manager_line}. سيتم توجيه طلباتك القادمة إليه."
+    await create_notification(db, employee_id, "نقل_موظف", welcome_msg)
+
+    # Also inform the new manager so they know someone joined their team
+    if new_manager:
+        await create_notification(
+            db, new_manager["id"], "انضمام_موظف",
+            f"انضم إلى فريقك: {employee['full_name']} (رقم: {employee.get('employee_number','')}). ستستقبل طلباته للموافقة.",
+        )
 
     updated = await db.users.find_one({"id": employee_id}, {"_id": 0})
     return {
