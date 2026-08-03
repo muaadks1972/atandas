@@ -799,11 +799,41 @@ async def early_departures_monthly_pdf(request: Request, month: Optional[str] = 
 
 @router.get("/export-all")
 async def export_all_excel(request: Request):
-    """Export ALL system data into one multi-sheet .xlsx file. Admin/Senior only."""
+    """Export system data into one multi-sheet .xlsx file.
+
+    Scoping:
+    - ADMIN / SENIOR_MANAGEMENT: full export (all users, all leaves, all attendance, all departments/sections, audit log).
+    - DEPARTMENT_MANAGER: only employees in their department + related leaves & attendance + their department. No audit log.
+    - Independent SECTION_MANAGER (section has no department_id): only employees in their section + related leaves & attendance + their section. No audit log.
+    - Others: 403.
+    """
     db = request.state.db
     user = await get_current_user(request)
-    if user.role not in (UserRole.ADMIN, UserRole.SENIOR_MANAGEMENT):
-        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+
+    allowed = False
+    is_full = False
+    scoped_ids: Optional[list] = None
+    scope_dept_id: Optional[str] = None
+    scope_section_id: Optional[str] = None
+
+    if user.role in (UserRole.ADMIN, UserRole.SENIOR_MANAGEMENT):
+        allowed = True
+        is_full = True
+    elif user.role == UserRole.DEPARTMENT_MANAGER and user.department_id:
+        allowed = True
+        scope_dept_id = user.department_id
+        docs = await db.users.find({"department_id": scope_dept_id}, {"_id": 0, "id": 1}).to_list(None)
+        scoped_ids = [d["id"] for d in docs]
+    elif user.role == UserRole.SECTION_MANAGER and user.section_id:
+        section = await db.sections.find_one({"id": user.section_id}, {"_id": 0})
+        if section and not section.get("department_id"):
+            allowed = True
+            scope_section_id = user.section_id
+            docs = await db.users.find({"section_id": scope_section_id}, {"_id": 0, "id": 1}).to_list(None)
+            scoped_ids = [d["id"] for d in docs]
+
+    if not allowed:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية تصدير البيانات")
 
     wb = Workbook()
     wb.remove(wb.active)
@@ -828,40 +858,64 @@ async def export_all_excel(request: Request):
             length = max((len(str(c.value or "")) for c in col_cells), default=10)
             ws.column_dimensions[col_cells[0].column_letter].width = min(40, length + 2)
 
-    users_data = await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(None)
+    # Users
+    user_query = {} if is_full else {"id": {"$in": scoped_ids or []}}
+    users_data = await db.users.find(user_query, {"_id": 0, "password_hash": 0}).to_list(None)
     for u in users_data:
         b = u.get("leave_balances") or {}
         u["balance_annual"] = b.get("annual", 0)
     await _write_sheet("الموظفون", users_data, ["id", "full_name", "employee_number", "email", "role", "work_type", "department_id", "section_id", "direct_manager_id", "balance_annual", "balance_last_credit", "is_active", "created_at"])
 
-    leaves_data = await db.leave_requests.find({}, {"_id": 0}).to_list(None)
     users_by_id = {u["id"]: u for u in users_data}
+
+    # Leaves
+    leaves_query = {} if is_full else {"employee_id": {"$in": scoped_ids or []}}
+    leaves_data = await db.leave_requests.find(leaves_query, {"_id": 0}).to_list(None)
     for l in leaves_data:
         l["employee_name"] = users_by_id.get(l.get("employee_id"), {}).get("full_name", "")
     await _write_sheet("الإجازات", leaves_data, ["id", "employee_name", "leave_type", "start_date", "end_date", "days_count", "reason", "status", "approved_by", "attachment_url", "created_at", "updated_at"])
 
-    attendance_data = await db.attendance.find({}, {"_id": 0}).to_list(None)
+    # Attendance
+    att_query = {} if is_full else {"employee_id": {"$in": scoped_ids or []}}
+    attendance_data = await db.attendance.find(att_query, {"_id": 0}).to_list(None)
     for a in attendance_data:
         a["employee_name"] = users_by_id.get(a.get("employee_id"), {}).get("full_name", "")
     await _write_sheet("الحضور", attendance_data, ["id", "employee_name", "date", "check_out", "check_out_source", "check_out_notes", "verified_by_fingerprint", "created_at"])
 
-    depts_data = await db.departments.find({}, {"_id": 0}).to_list(None)
+    # Departments
+    if is_full:
+        depts_data = await db.departments.find({}, {"_id": 0}).to_list(None)
+    elif scope_dept_id:
+        depts_data = await db.departments.find({"id": scope_dept_id}, {"_id": 0}).to_list(None)
+    else:
+        depts_data = []
     await _write_sheet("الأقسام", depts_data, ["id", "name_ar", "manager_id", "created_at"])
 
-    sections_data = await db.sections.find({}, {"_id": 0}).to_list(None)
+    # Sections
+    if is_full:
+        sections_data = await db.sections.find({}, {"_id": 0}).to_list(None)
+    elif scope_dept_id:
+        sections_data = await db.sections.find({"department_id": scope_dept_id}, {"_id": 0}).to_list(None)
+    elif scope_section_id:
+        sections_data = await db.sections.find({"id": scope_section_id}, {"_id": 0}).to_list(None)
+    else:
+        sections_data = []
     await _write_sheet("الشعب", sections_data, ["id", "name_ar", "department_id", "manager_id", "created_at"])
 
-    audit_data = await db.audit_logs.find({}, {"_id": 0}).sort("timestamp", -1).limit(2000).to_list(2000)
-    for a in audit_data:
-        a["user_name"] = users_by_id.get(a.get("user_id"), {}).get("full_name", "")
-    await _write_sheet("سجل التدقيق", audit_data, ["id", "user_name", "action", "details", "ip_address", "timestamp"])
+    # Audit log — full export only (privileged)
+    if is_full:
+        audit_data = await db.audit_logs.find({}, {"_id": 0}).sort("timestamp", -1).limit(2000).to_list(2000)
+        for a in audit_data:
+            a["user_name"] = users_by_id.get(a.get("user_id"), {}).get("full_name", "")
+        await _write_sheet("سجل التدقيق", audit_data, ["id", "user_name", "action", "details", "ip_address", "timestamp"])
 
     out = io.BytesIO()
     wb.save(out)
     out.seek(0)
-    await log_audit(db, user.id, "تصدير_كل_البيانات", f"إجمالي: {len(users_data)+len(leaves_data)+len(attendance_data)} سجل", request)
+    scope_label = "الكل" if is_full else (f"قسم:{scope_dept_id}" if scope_dept_id else f"شعبة:{scope_section_id}")
+    await log_audit(db, user.id, "تصدير_كل_البيانات", f"النطاق: {scope_label} | إجمالي: {len(users_data)+len(leaves_data)+len(attendance_data)} سجل", request)
     return StreamingResponse(out, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename=system_backup_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"})
+        headers={"Content-Disposition": f"attachment; filename=system_export_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"})
 
 
 # ============================================================

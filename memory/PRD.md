@@ -8,6 +8,12 @@
 
 ### Iteration 14 (2026-08-03) - Scoped Password Reset
 - ✅ **Scoped password reset**: `POST /api/employees/{id}/reset-password` now allows Admin (any employee), Department Manager (`رئيس_قسم`, only employees in same department), and Independent Section Head (`رئيس_شعبة` whose section has no `department_id`, only employees in same section). All other roles get 403. Verified via curl matrix (same-dept ✅, cross-dept 403, same-section ✅, cross-section 403).
+
+### Iteration 15 (2026-08-03) - Scoped "Export All"
+- ✅ **Scoped `/api/reports/export-all`**: Admin & Senior Management get full multi-sheet Excel (users, leaves, attendance, departments, sections, audit log). Department Manager gets only their department's employees + related leaves/attendance + their department row (no audit). Independent Section Head (`رئيس_شعبة` with section having no `department_id`) gets only their section's employees + related leaves/attendance + their section row. Other roles → 403.
+- ✅ **UI**: Export tab available to all report-viewing roles; description dynamically shows "بيانات موظفي وحدتك فقط" for non-admins. Backup/Restore tab now hidden from non-admins (dangerous full DB restore).
+- Verified via curl: admin=33707 bytes/19 employees, dept-mgr=9037 bytes/4 employees, indep-section=9201 bytes/7 employees. All isolate correctly.
+
 - ✅ **EmployeesPage access widened**: Sidebar entry "إدارة الموظفين" now shown to `مدير_نظام`, `إدارة_عليا`, `رئيس_قسم`, `رئيس_شعبة`. Non-admin viewers see only their scoped employees (backend GET /employees already scoped) with Add/Import/Edit/Delete buttons hidden — only the Reset Password (key) action is available.
 
 

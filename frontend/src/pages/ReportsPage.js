@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { toast } from 'sonner';
+import { useAuth } from '../contexts/AuthContext';
 import { FileText, Download, Filter, Calendar as CalendarIcon, Users, Clock, Building2, LogOut, Database, Upload, Archive, Hourglass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,6 +9,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const ReportsPage = () => {
+  const { user: currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'مدير_نظام';
   const [tab, setTab] = useState('leaves');
   const [employees, setEmployees] = useState([]);
   const [leaves, setLeaves] = useState([]);
@@ -158,7 +161,7 @@ const ReportsPage = () => {
         {tabButton('early-departures', 'المغادرات المبكرة', LogOut)}
         {tabButton('early-departures-monthly', 'ملخص المغادرات الشهري', Hourglass)}
         {tabButton('export', 'تصدير Excel شامل', Database)}
-        {tabButton('backup', 'نسخ احتياطي', Archive)}
+        {isAdmin && tabButton('backup', 'نسخ احتياطي', Archive)}
       </div>
 
       {tab === 'leaves' && (
@@ -456,7 +459,11 @@ const ReportsPage = () => {
         <div className="glass-card p-8 text-center" data-testid="export-tab">
           <Database className="mx-auto text-primary" size={64} />
           <h2 className="text-2xl font-bold mt-4 mb-2">تصدير جميع البيانات إلى Excel</h2>
-          <p className="text-slate-600 dark:text-slate-400 mb-6">ملف Excel واحد بأوراق منفصلة: الموظفون، الإجازات، الحضور، الأقسام، الشعب، سجل التدقيق</p>
+          <p className="text-slate-600 dark:text-slate-400 mb-6">
+            {isAdmin
+              ? 'ملف Excel واحد بأوراق منفصلة: الموظفون، الإجازات، الحضور، الأقسام، الشعب، سجل التدقيق'
+              : 'ملف Excel يشمل بيانات موظفي وحدتك فقط: الموظفون، الإجازات، الحضور، ومعلومات القسم/الشعبة'}
+          </p>
           <Button onClick={() => downloadFile('/reports/export-all', `system_export_${new Date().toISOString().slice(0,10)}.xlsx`, 'export-all')} disabled={downloading === 'export-all'} className="bg-primary hover:bg-primary-hover" data-testid="export-all-button">
             <Download className="ms-2" size={18} /> {downloading === 'export-all' ? 'جاري التصدير...' : 'تنزيل ملف Excel شامل'}
           </Button>
