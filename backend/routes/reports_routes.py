@@ -52,6 +52,31 @@ async def _scope_employee_ids(db, user):
     docs = await db.users.find(query, {"_id": 0, "id": 1}).to_list(None)
     return [d["id"] for d in docs]
 
+
+async def _load_org_lookups(db):
+    """Return (depts_by_id, sections_by_id) maps for fast unit-name resolution."""
+    depts = {d["id"]: d for d in await db.departments.find({}, {"_id": 0}).to_list(None)}
+    sections = {s["id"]: s for s in await db.sections.find({}, {"_id": 0}).to_list(None)}
+    return depts, sections
+
+
+def _unit_name_for(emp: dict, depts: dict, sections: dict) -> str:
+    """Return the unit label for an employee: department name if in a department,
+    else independent-section name if in an independent section, else 'بدون وحدة'."""
+    if not emp:
+        return "—"
+    dep_id = emp.get("department_id")
+    if dep_id and dep_id in depts:
+        return depts[dep_id].get("name_ar") or "—"
+    sec_id = emp.get("section_id")
+    if sec_id and sec_id in sections:
+        sec = sections[sec_id]
+        # Prefer department name if section is under a department (safety net)
+        if sec.get("department_id") and sec["department_id"] in depts:
+            return depts[sec["department_id"]].get("name_ar") or sec.get("name_ar") or "—"
+        return sec.get("name_ar") or "—"
+    return "بدون وحدة"
+
 async def _filter_leaves(db, employee_id, start_date, end_date, status, scoped_ids=None):
     query = {}
     if employee_id:
@@ -69,11 +94,16 @@ async def _filter_leaves(db, employee_id, start_date, end_date, status, scoped_i
     # مغادرة_مبكرة: tracked separately in early-departures reports.
     query["leave_type"] = {"$nin": ["واجب_رسمي", "مغادرة_مبكرة"]}
 
+    depts, sections = await _load_org_lookups(db)
     leaves = await db.leave_requests.find(query, {"_id": 0}).sort("created_at", -1).to_list(None)
     for leave in leaves:
-        emp = await db.users.find_one({"id": leave["employee_id"]}, {"_id": 0, "full_name": 1, "employee_number": 1})
+        emp = await db.users.find_one(
+            {"id": leave["employee_id"]},
+            {"_id": 0, "full_name": 1, "employee_number": 1, "department_id": 1, "section_id": 1},
+        )
         leave["employee_name"] = emp["full_name"] if emp else "غير معروف"
-        leave["employee_number"] = emp["employee_number"] if emp else ""
+        leave["employee_number"] = emp.get("employee_number", "") if emp else ""
+        leave["unit_name"] = _unit_name_for(emp, depts, sections)
     return leaves
 
 @router.get("/leaves")
@@ -104,10 +134,12 @@ async def export_csv(request: Request, employee_id: Optional[str] = None, start_
     output = io.StringIO()
     output.write('\ufeff')
     writer = csv.writer(output)
-    writer.writerow(["الرقم الوظيفي", "اسم الموظف", "نوع الإجازة", "من", "إلى", "عدد الأيام", "الحالة", "السبب"])
-    for leave in leaves:
+    writer.writerow(["ت", "الرقم الوظيفي", "اسم الموظف", "القسم/الشعبة", "نوع الإجازة", "من", "إلى", "عدد الأيام", "الحالة", "السبب"])
+    for idx, leave in enumerate(leaves, 1):
         writer.writerow([
+            idx,
             leave.get("employee_number", ""), leave.get("employee_name", ""),
+            leave.get("unit_name", ""),
             leave.get("leave_type", ""), leave.get("start_date", ""),
             leave.get("end_date", ""), leave.get("days_count", 0),
             leave.get("status", ""), leave.get("reason", "")
@@ -132,7 +164,7 @@ async def export_excel(request: Request, employee_id: Optional[str] = None, star
     ws.title = "تقرير الإجازات"
     ws.sheet_view.rightToLeft = True
     
-    headers = ["الرقم الوظيفي", "اسم الموظف", "نوع الإجازة", "من", "إلى", "عدد الأيام", "الحالة", "السبب"]
+    headers = ["ت", "الرقم الوظيفي", "اسم الموظف", "القسم/الشعبة", "نوع الإجازة", "من", "إلى", "عدد الأيام", "الحالة", "السبب"]
     header_font = Font(bold=True, color="FFFFFF", size=12)
     header_fill = PatternFill(start_color="005B96", end_color="005B96", fill_type="solid")
     center = Alignment(horizontal="center", vertical="center")
@@ -144,14 +176,16 @@ async def export_excel(request: Request, employee_id: Optional[str] = None, star
         cell.alignment = center
     
     for row_idx, leave in enumerate(leaves, 2):
-        ws.cell(row=row_idx, column=1, value=leave.get("employee_number", ""))
-        ws.cell(row=row_idx, column=2, value=leave.get("employee_name", ""))
-        ws.cell(row=row_idx, column=3, value=leave.get("leave_type", ""))
-        ws.cell(row=row_idx, column=4, value=leave.get("start_date", ""))
-        ws.cell(row=row_idx, column=5, value=leave.get("end_date", ""))
-        ws.cell(row=row_idx, column=6, value=leave.get("days_count", 0))
-        ws.cell(row=row_idx, column=7, value=leave.get("status", ""))
-        ws.cell(row=row_idx, column=8, value=leave.get("reason", ""))
+        ws.cell(row=row_idx, column=1, value=row_idx - 1)
+        ws.cell(row=row_idx, column=2, value=leave.get("employee_number", ""))
+        ws.cell(row=row_idx, column=3, value=leave.get("employee_name", ""))
+        ws.cell(row=row_idx, column=4, value=leave.get("unit_name", ""))
+        ws.cell(row=row_idx, column=5, value=leave.get("leave_type", ""))
+        ws.cell(row=row_idx, column=6, value=leave.get("start_date", ""))
+        ws.cell(row=row_idx, column=7, value=leave.get("end_date", ""))
+        ws.cell(row=row_idx, column=8, value=leave.get("days_count", 0))
+        ws.cell(row=row_idx, column=9, value=leave.get("status", ""))
+        ws.cell(row=row_idx, column=10, value=leave.get("reason", ""))
     
     for col in ws.columns:
         max_len = max((len(str(c.value)) for c in col if c.value), default=15)
@@ -255,6 +289,7 @@ async def monthly_attendance(request: Request, month: Optional[str] = None):
         month = datetime.now().strftime("%Y-%m")
     prefix = month
     scoped_ids = await _scope_employee_ids(db, user)
+    depts, sections = await _load_org_lookups(db)
     att_query = {"date": {"$regex": f"^{prefix}"}}
     if scoped_ids is not None:
         att_query["employee_id"] = {"$in": scoped_ids}
@@ -264,7 +299,7 @@ async def monthly_attendance(request: Request, month: Optional[str] = None):
     for r in records:
         eid = r["employee_id"]
         if eid not in employees:
-            emp = await db.users.find_one({"id": eid}, {"_id": 0, "full_name": 1, "employee_number": 1, "department_id": 1})
+            emp = await db.users.find_one({"id": eid}, {"_id": 0, "full_name": 1, "employee_number": 1, "department_id": 1, "section_id": 1})
             employees[eid] = emp or {}
         r["employee_name"] = employees[eid].get("full_name", "غير معروف")
         r["employee_number"] = employees[eid].get("employee_number", "")
@@ -277,6 +312,7 @@ async def monthly_attendance(request: Request, month: Optional[str] = None):
                 "employee_id": eid,
                 "employee_name": r["employee_name"],
                 "employee_number": r["employee_number"],
+                "unit_name": _unit_name_for(employees.get(eid), depts, sections),
                 "auto_count": 0,
                 "manual_count": 0,
                 "total_days": 0,
@@ -322,7 +358,7 @@ async def monthly_attendance_pdf(request: Request, month: Optional[str] = None):
         ]
     )
 
-    for grp in data["groups"]:
+    for idx, grp in enumerate(data["groups"], 1):
         if y < 100:
             c.showPage()
             y = await _draw_header(
@@ -335,7 +371,7 @@ async def monthly_attendance_pdf(request: Request, month: Optional[str] = None):
         c.rect(30, y - 5, width - 60, 26, fill=True, stroke=False)
         c.setFillColorRGB(1, 1, 1)
         c.setFont(bold_font, 12)
-        c.drawRightString(width - 40, y + 5, _ar(f"{grp['employee_name']} (رقم: {grp['employee_number']})"))
+        c.drawRightString(width - 40, y + 5, _ar(f"{idx}. {grp['employee_name']} (رقم: {grp['employee_number']}) - {grp.get('unit_name','')}"))
         c.setFont(font_name, 9)
         c.drawString(50, y + 5, _ar(f"يدوي: {grp['manual_count']} | تلقائي: {grp['auto_count']} | الإجمالي: {grp['total_days']}"))
         c.setFillColorRGB(0, 0, 0)
@@ -390,14 +426,14 @@ async def export_pdf(request: Request, employee_id: Optional[str] = None, start_
     c.setFillColorRGB(1, 1, 1)
     c.setFont(font_name, 10)
 
-    headers = ["الحالة", "الأيام", "إلى", "من", "النوع", "الموظف"]
-    x_positions = [70, 130, 200, 285, 370, 470]
+    headers = ["الحالة", "الأيام", "إلى", "من", "النوع", "القسم/الشعبة", "الموظف", "ت"]
+    x_positions = [55, 105, 160, 235, 305, 375, 470, 540]
     for x_pos, h in zip(x_positions, headers):
         c.drawString(x_pos, y + 3, _ar(h))
 
     c.setFillColorRGB(0, 0, 0)
     y -= 25
-    for leave in leaves:
+    for idx, leave in enumerate(leaves, 1):
         if y < 60:
             c.showPage()
             y = await _draw_header(
@@ -406,12 +442,14 @@ async def export_pdf(request: Request, employee_id: Optional[str] = None, start_
                 subtitle_lines=[]
             )
             c.setFont(font_name, 10)
-        c.drawString(70, y, _ar(str(leave.get("status", "")).replace("_", " ")))
-        c.drawString(130, y, str(leave.get("days_count", 0)))
-        c.drawString(200, y, leave.get("end_date", ""))
-        c.drawString(285, y, leave.get("start_date", ""))
-        c.drawString(370, y, _ar(str(leave.get("leave_type", "")).replace("_", " ")))
-        c.drawString(470, y, _ar(leave.get("employee_name", "")[:25]))
+        c.drawString(55, y, _ar(str(leave.get("status", "")).replace("_", " ")))
+        c.drawString(105, y, str(leave.get("days_count", 0)))
+        c.drawString(160, y, leave.get("end_date", ""))
+        c.drawString(235, y, leave.get("start_date", ""))
+        c.drawString(305, y, _ar(str(leave.get("leave_type", "")).replace("_", " ")))
+        c.drawString(375, y, _ar((leave.get("unit_name") or "")[:14]))
+        c.drawString(470, y, _ar(leave.get("employee_name", "")[:20]))
+        c.drawString(540, y, str(idx))
         y -= 20
 
     c.save()
@@ -428,7 +466,7 @@ async def export_pdf(request: Request, employee_id: Optional[str] = None, start_
 # ============================================================
 
 async def _leaves_by_department(db, month: Optional[str], scoped_ids=None):
-    """Aggregate leaves grouped by department for the given month (YYYY-MM)."""
+    """Aggregate leaves grouped by unit (department, or independent section) for the given month (YYYY-MM)."""
     if not month:
         month = datetime.now().strftime("%Y-%m")
     prefix = month
@@ -446,25 +484,39 @@ async def _leaves_by_department(db, month: Optional[str], scoped_ids=None):
 
     # Load lookup for users + departments + sections
     users = {u["id"]: u for u in await db.users.find({}, {"_id": 0}).to_list(None)}
-    depts = {d["id"]: d for d in await db.departments.find({}, {"_id": 0}).to_list(None)}
+    depts, sections = await _load_org_lookups(db)
 
     grouped = {}
-    NO_DEPT = "__no_dept__"
+    NO_UNIT = "__no_unit__"
     for l in leaves:
         emp = users.get(l["employee_id"])
         if not emp:
             continue
-        dept_id = emp.get("department_id") or NO_DEPT
-        dept_name = depts.get(dept_id, {}).get("name_ar") if dept_id != NO_DEPT else "بدون قسم"
-        if dept_id not in grouped:
-            grouped[dept_id] = {
-                "department_id": dept_id if dept_id != NO_DEPT else None,
-                "department_name": dept_name or "بدون قسم",
+        # Determine unit key: department, or independent section, or "no unit"
+        unit_key = None
+        unit_name = None
+        dep_id = emp.get("department_id")
+        sec_id = emp.get("section_id")
+        if dep_id and dep_id in depts:
+            unit_key = f"dept:{dep_id}"
+            unit_name = depts[dep_id].get("name_ar", "—")
+        elif sec_id and sec_id in sections and not sections[sec_id].get("department_id"):
+            unit_key = f"sec:{sec_id}"
+            unit_name = sections[sec_id].get("name_ar", "—")
+        else:
+            unit_key = NO_UNIT
+            unit_name = "بدون وحدة"
+
+        if unit_key not in grouped:
+            grouped[unit_key] = {
+                "department_id": dep_id if unit_key.startswith("dept:") else None,
+                "section_id": sec_id if unit_key.startswith("sec:") else None,
+                "department_name": unit_name,
                 "total_leaves": 0,
                 "types_breakdown": {},
                 "employees": {}
             }
-        g = grouped[dept_id]
+        g = grouped[unit_key]
         g["total_leaves"] += 1
         t = l["leave_type"]
         g["types_breakdown"][t] = g["types_breakdown"].get(t, 0) + 1
@@ -533,14 +585,14 @@ async def leaves_by_department_pdf(request: Request, month: Optional[str] = None
         c.rect(30, y - 5, width - 60, 26, fill=True, stroke=False)
         c.setFillColorRGB(1, 1, 1)
         c.setFont(bold_font, 12)
-        c.drawRightString(width - 40, y + 5, _ar(f"القسم: {grp['department_name']}"))
+        c.drawRightString(width - 40, y + 5, _ar(f"القسم/الشعبة: {grp['department_name']}"))
         c.setFont(font_name, 9)
         types_summary = " | ".join([f"{t.replace('_',' ')}: {n}" for t, n in grp["types_breakdown"].items()])
         c.drawString(50, y + 5, _ar(f"إجمالي: {grp['total_leaves']} | {types_summary}"))
         c.setFillColorRGB(0, 0, 0)
         y -= 30
         c.setFont(font_name, 10)
-        for emp in grp["employees"]:
+        for idx, emp in enumerate(grp["employees"], 1):
             if y < 60:
                 c.showPage()
                 y = height - 60
@@ -548,7 +600,7 @@ async def leaves_by_department_pdf(request: Request, month: Optional[str] = None
             c.setFillColorRGB(0.94, 0.96, 1)
             c.rect(30, y - 3, width - 60, 18, fill=True, stroke=False)
             c.setFillColorRGB(0, 0, 0)
-            c.drawRightString(width - 40, y + 2, _ar(f"{emp['employee_name']} (رقم: {emp['employee_number']})"))
+            c.drawRightString(width - 40, y + 2, _ar(f"{idx}. {emp['employee_name']} (رقم: {emp['employee_number']})"))
             c.drawString(50, y + 2, _ar(f"عدد الطلبات: {emp['leaves_count']} - مجموع الأيام: {emp['total_days']}"))
             y -= 20
             for r in emp["requests"]:
@@ -582,12 +634,13 @@ async def early_departures(request: Request, start_date: Optional[str] = None, e
     if end_date:
         query["end_date"] = {"$lte": end_date}
     records = await db.leave_requests.find(query, {"_id": 0}).sort("created_at", -1).to_list(None)
+    depts, sections = await _load_org_lookups(db)
     for r in records:
-        emp = await db.users.find_one({"id": r["employee_id"]}, {"_id": 0, "full_name": 1, "employee_number": 1, "department_id": 1})
+        emp = await db.users.find_one({"id": r["employee_id"]}, {"_id": 0, "full_name": 1, "employee_number": 1, "department_id": 1, "section_id": 1})
         r["employee_name"] = emp["full_name"] if emp else "غير معروف"
         r["employee_number"] = emp.get("employee_number", "") if emp else ""
-        dept = await db.departments.find_one({"id": emp.get("department_id")}, {"_id": 0, "name_ar": 1}) if emp else None
-        r["department_name"] = dept["name_ar"] if dept else "بدون قسم"
+        r["department_name"] = _unit_name_for(emp, depts, sections)
+        r["unit_name"] = r["department_name"]
     return {"total": len(records), "records": records}
 
 
@@ -623,14 +676,14 @@ async def early_departures_pdf(request: Request, start_date: Optional[str] = Non
     c.rect(30, y - 5, width - 60, 22, fill=True, stroke=False)
     c.setFillColorRGB(1, 1, 1)
     c.setFont(font_name, 10)
-    headers = ["الحالة", "وقت المغادرة", "التاريخ", "القسم", "الموظف"]
-    x_positions = [70, 150, 240, 340, 460]
+    headers = ["الحالة", "وقت المغادرة", "التاريخ", "القسم/الشعبة", "الموظف", "ت"]
+    x_positions = [55, 135, 225, 320, 425, 540]
     for x, h in zip(x_positions, headers):
         c.drawString(x, y + 3, _ar(h))
     c.setFillColorRGB(0, 0, 0)
     y -= 25
 
-    for r in data["records"]:
+    for idx, r in enumerate(data["records"], 1):
         if y < 60:
             c.showPage()
             y = height - 60
@@ -639,11 +692,12 @@ async def early_departures_pdf(request: Request, start_date: Optional[str] = Non
             t = r["created_at"][11:19]
         except Exception:
             t = ""
-        c.drawString(70, y, _ar((r.get("status") or "").replace("_", " ")))
-        c.drawString(150, y, t)
-        c.drawString(240, y, r.get("start_date", ""))
-        c.drawString(340, y, _ar(r.get("department_name", "")[:20]))
-        c.drawString(460, y, _ar(r.get("employee_name", "")[:20]))
+        c.drawString(55, y, _ar((r.get("status") or "").replace("_", " ")))
+        c.drawString(135, y, t)
+        c.drawString(225, y, r.get("start_date", ""))
+        c.drawString(320, y, _ar((r.get("department_name") or "")[:16]))
+        c.drawString(425, y, _ar(r.get("employee_name", "")[:20]))
+        c.drawString(540, y, str(idx))
         y -= 18
 
     c.save()
@@ -680,18 +734,19 @@ async def early_departures_monthly(request: Request, month: Optional[str] = None
         {"_id": 0}
     ).sort("start_date", 1).to_list(None)
 
+    depts, sections = await _load_org_lookups(db)
+
     # Group by employee
     by_employee = {}
     for r in records:
         emp_id = r["employee_id"]
         if emp_id not in by_employee:
-            emp = await db.users.find_one({"id": emp_id}, {"_id": 0, "full_name": 1, "employee_number": 1, "department_id": 1})
-            dept = await db.departments.find_one({"id": emp.get("department_id")}, {"_id": 0, "name_ar": 1}) if emp else None
+            emp = await db.users.find_one({"id": emp_id}, {"_id": 0, "full_name": 1, "employee_number": 1, "department_id": 1, "section_id": 1})
             by_employee[emp_id] = {
                 "employee_id": emp_id,
                 "employee_name": emp["full_name"] if emp else "غير معروف",
                 "employee_number": emp.get("employee_number", "") if emp else "",
-                "department_name": dept["name_ar"] if dept else "بدون قسم",
+                "department_name": _unit_name_for(emp, depts, sections),
                 "approved_hours": 0.0,
                 "pending_hours": 0.0,
                 "total_requests": 0,
@@ -769,26 +824,27 @@ async def early_departures_monthly_pdf(request: Request, month: Optional[str] = 
     c.rect(30, y - 5, width - 60, 22, fill=True, stroke=False)
     c.setFillColorRGB(1, 1, 1)
     c.setFont(bold_font, 10)
-    header_row = ["أيام مخصومة", "ساعات معتمدة", "طلبات معتمدة", "إجمالي الطلبات", "القسم", "الرقم", "الموظف"]
-    header_x = [55, 130, 205, 280, 355, 445, 500]
+    header_row = ["أيام مخصومة", "ساعات معتمدة", "طلبات معتمدة", "إجمالي الطلبات", "القسم/الشعبة", "الرقم", "الموظف", "ت"]
+    header_x = [40, 115, 190, 260, 335, 435, 490, 560]
     for x, h in zip(header_x, header_row):
         c.drawString(x, y + 3, _ar(h))
     c.setFillColorRGB(0, 0, 0)
     y -= 25
 
     c.setFont(font_name, 10)
-    for g in data["groups"]:
+    for idx, g in enumerate(data["groups"], 1):
         if y < 90:
             c.showPage()
             y = height - 60
             c.setFont(font_name, 10)
-        c.drawString(55, y, str(g["deducted_days"]))
-        c.drawString(130, y, f"{g['approved_hours']:g}")
-        c.drawString(205, y, str(g["approved_requests"]))
-        c.drawString(280, y, str(g["total_requests"]))
-        c.drawString(355, y, _ar(g["department_name"][:15]))
-        c.drawString(445, y, str(g["employee_number"]))
-        c.drawString(500, y, _ar(g["employee_name"][:22]))
+        c.drawString(40, y, str(g["deducted_days"]))
+        c.drawString(115, y, f"{g['approved_hours']:g}")
+        c.drawString(190, y, str(g["approved_requests"]))
+        c.drawString(260, y, str(g["total_requests"]))
+        c.drawString(335, y, _ar((g.get("department_name") or "")[:15]))
+        c.drawString(435, y, str(g["employee_number"]))
+        c.drawString(490, y, _ar(g["employee_name"][:18]))
+        c.drawString(560, y, str(idx))
         y -= 18
 
     c.save()
@@ -861,26 +917,35 @@ async def export_all_excel(request: Request):
     # Users
     user_query = {} if is_full else {"id": {"$in": scoped_ids or []}}
     users_data = await db.users.find(user_query, {"_id": 0, "password_hash": 0}).to_list(None)
-    for u in users_data:
+    depts_map, sections_map = await _load_org_lookups(db)
+    for idx, u in enumerate(users_data, 1):
         b = u.get("leave_balances") or {}
         u["balance_annual"] = b.get("annual", 0)
-    await _write_sheet("الموظفون", users_data, ["id", "full_name", "employee_number", "email", "role", "work_type", "department_id", "section_id", "direct_manager_id", "balance_annual", "balance_last_credit", "is_active", "created_at"])
+        u["seq"] = idx
+        u["unit_name"] = _unit_name_for(u, depts_map, sections_map)
+    await _write_sheet("الموظفون", users_data, ["seq", "id", "full_name", "employee_number", "unit_name", "email", "role", "work_type", "department_id", "section_id", "direct_manager_id", "balance_annual", "balance_last_credit", "is_active", "created_at"])
 
     users_by_id = {u["id"]: u for u in users_data}
 
     # Leaves
     leaves_query = {} if is_full else {"employee_id": {"$in": scoped_ids or []}}
     leaves_data = await db.leave_requests.find(leaves_query, {"_id": 0}).to_list(None)
-    for l in leaves_data:
-        l["employee_name"] = users_by_id.get(l.get("employee_id"), {}).get("full_name", "")
-    await _write_sheet("الإجازات", leaves_data, ["id", "employee_name", "leave_type", "start_date", "end_date", "days_count", "reason", "status", "approved_by", "attachment_url", "created_at", "updated_at"])
+    for idx, l in enumerate(leaves_data, 1):
+        l["seq"] = idx
+        emp = users_by_id.get(l.get("employee_id"), {})
+        l["employee_name"] = emp.get("full_name", "")
+        l["unit_name"] = emp.get("unit_name", "")
+    await _write_sheet("الإجازات", leaves_data, ["seq", "id", "employee_name", "unit_name", "leave_type", "start_date", "end_date", "days_count", "reason", "status", "approved_by", "attachment_url", "created_at", "updated_at"])
 
     # Attendance
     att_query = {} if is_full else {"employee_id": {"$in": scoped_ids or []}}
     attendance_data = await db.attendance.find(att_query, {"_id": 0}).to_list(None)
-    for a in attendance_data:
-        a["employee_name"] = users_by_id.get(a.get("employee_id"), {}).get("full_name", "")
-    await _write_sheet("الحضور", attendance_data, ["id", "employee_name", "date", "check_out", "check_out_source", "check_out_notes", "verified_by_fingerprint", "created_at"])
+    for idx, a in enumerate(attendance_data, 1):
+        a["seq"] = idx
+        emp = users_by_id.get(a.get("employee_id"), {})
+        a["employee_name"] = emp.get("full_name", "")
+        a["unit_name"] = emp.get("unit_name", "")
+    await _write_sheet("الحضور", attendance_data, ["seq", "id", "employee_name", "unit_name", "date", "check_out", "check_out_source", "check_out_notes", "verified_by_fingerprint", "created_at"])
 
     # Departments
     if is_full:

@@ -9,6 +9,18 @@
 ### Iteration 14 (2026-08-03) - Scoped Password Reset
 - ✅ **Scoped password reset**: `POST /api/employees/{id}/reset-password` now allows Admin (any employee), Department Manager (`رئيس_قسم`, only employees in same department), and Independent Section Head (`رئيس_شعبة` whose section has no `department_id`, only employees in same section). All other roles get 403. Verified via curl matrix (same-dept ✅, cross-dept 403, same-section ✅, cross-section 403).
 
+### Iteration 16 (2026-08-03) - Sequence # + Unit name in all reports
+- ✅ **Added التسلسل + القسم/الشعبة** to every report (UI tables + Excel + PDF):
+  - Leaves report (`/api/reports/leaves*`): new `ت` column + `القسم/الشعبة` column in UI, CSV, Excel and PDF.
+  - Monthly attendance (`/api/reports/attendance/monthly*`): employee cards show sequence & unit name; PDF header shows sequence + unit.
+  - Leaves by-department (`/api/reports/leaves/by-department*`): now groups by **unit** (department OR independent section) instead of department-only. Independent section leaves no longer collapse into "بدون قسم". Employee rows have sequence.
+  - Early departures (`/api/reports/early-departures*`): UI table + PDF gained `ت` column; department name field now resolves to independent-section name for section-only employees.
+  - Early departures monthly (`/api/reports/early-departures/monthly*`): UI table + PDF gained `ت` column; unit label used everywhere.
+  - Export-all Excel: users/leaves/attendance sheets now have `seq` + `unit_name` columns.
+- Added helpers `_load_org_lookups` and `_unit_name_for(emp, depts, sections)` in `reports_routes.py` returning department name when in a department, else independent-section name, else "بدون وحدة".
+- Verified: admin curl returned 8 leaves with unit names ("قسم QA", "تكنلوجيا المعلومات"), 3 by-department groups (2 depts + 1 independent section), all PDFs 214k+ bytes.
+
+
 ### Iteration 15 (2026-08-03) - Scoped "Export All"
 - ✅ **Scoped `/api/reports/export-all`**: Admin & Senior Management get full multi-sheet Excel (users, leaves, attendance, departments, sections, audit log). Department Manager gets only their department's employees + related leaves/attendance + their department row (no audit). Independent Section Head (`رئيس_شعبة` with section having no `department_id`) gets only their section's employees + related leaves/attendance + their section row. Other roles → 403.
 - ✅ **UI**: Export tab available to all report-viewing roles; description dynamically shows "بيانات موظفي وحدتك فقط" for non-admins. Backup/Restore tab now hidden from non-admins (dangerous full DB restore).

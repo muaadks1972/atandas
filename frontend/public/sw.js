@@ -1,5 +1,5 @@
 /* Service worker for GCAAN Leave Management System */
-const CACHE_NAME = 'gcaan-v3';
+const CACHE_NAME = 'gcaan-v4';
 const CORE_ASSETS = [
   '/manifest.json',
   '/logo.jpg',

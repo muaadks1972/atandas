@@ -220,14 +220,16 @@ const ReportsPage = () => {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-700">
-                        {['الموظف','الرقم','النوع','من','إلى','الأيام','الحالة'].map(h => <th key={h} className="text-right py-3 px-3 font-semibold text-slate-700 dark:text-slate-200">{h}</th>)}
+                        {['ت','الموظف','الرقم','القسم/الشعبة','النوع','من','إلى','الأيام','الحالة'].map(h => <th key={h} className="text-right py-3 px-3 font-semibold text-slate-700 dark:text-slate-200">{h}</th>)}
                       </tr>
                     </thead>
                     <tbody>
-                      {leaves.map((l) => (
+                      {leaves.map((l, idx) => (
                         <tr key={l.id || `${l.employee_id}-${l.start_date}-${l.end_date}-${l.leave_type}`} className="border-b border-slate-100 dark:border-slate-800">
+                          <td className="py-2 px-3 font-mono text-slate-500">{idx + 1}</td>
                           <td className="py-2 px-3 font-semibold">{l.employee_name}</td>
                           <td className="py-2 px-3">{l.employee_number}</td>
+                          <td className="py-2 px-3 text-slate-600 dark:text-slate-400">{l.unit_name || '—'}</td>
                           <td className="py-2 px-3">{cleanText(l.leave_type)}</td>
                           <td className="py-2 px-3">{l.start_date}</td>
                           <td className="py-2 px-3">{l.end_date}</td>
@@ -257,10 +259,10 @@ const ReportsPage = () => {
           </div>
           {attLoading ? <div className="glass-card p-8 text-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div></div>
             : attGroups.length === 0 ? <div className="glass-card p-8 text-center text-slate-500 dark:text-slate-400">لا توجد سجلات</div>
-            : <div className="space-y-4">{attGroups.map(g => (
+            : <div className="space-y-4">{attGroups.map((g, idx) => (
                 <div key={g.employee_id} className="glass-card p-6">
                   <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                    <div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary"><Users size={18} /></div><div><p className="font-bold">{g.employee_name}</p><p className="text-xs text-slate-500">رقم: {g.employee_number}</p></div></div>
+                    <div className="flex items-center gap-3"><span className="w-8 h-8 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-sm">{idx + 1}</span><div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary"><Users size={18} /></div><div><p className="font-bold">{g.employee_name}</p><p className="text-xs text-slate-500">رقم: {g.employee_number} • {g.unit_name || '—'}</p></div></div>
                     <div className="flex gap-2 text-xs">
                       <span className="bg-slate-100 rounded-full px-3 py-1">إجمالي: <strong>{g.total_days}</strong></span>
                       <span className="bg-blue-100 text-blue-700 rounded-full px-3 py-1">يدوي: <strong>{g.manual_count}</strong></span>
@@ -362,12 +364,13 @@ const ReportsPage = () => {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-700">
-                        {['الموظف','القسم','التاريخ','وقت المغادرة','السبب','الحالة'].map(h => <th key={h} className="text-right py-2 px-3 font-semibold">{h}</th>)}
+                        {['ت','الموظف','القسم/الشعبة','التاريخ','وقت المغادرة','السبب','الحالة'].map(h => <th key={h} className="text-right py-2 px-3 font-semibold">{h}</th>)}
                       </tr>
                     </thead>
                     <tbody>
-                      {edRecords.map(r => (
+                      {edRecords.map((r, idx) => (
                         <tr key={r.id} className="border-b border-slate-100 dark:border-slate-800" data-testid={`ed-row-${r.id}`}>
+                          <td className="py-2 px-3 font-mono text-slate-500">{idx + 1}</td>
                           <td className="py-2 px-3 font-semibold">{r.employee_name}</td>
                           <td className="py-2 px-3">{r.department_name}</td>
                           <td className="py-2 px-3">{r.start_date}</td>
@@ -426,14 +429,15 @@ const ReportsPage = () => {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-700">
-                        {['الموظف','الرقم','القسم','إجمالي الطلبات','معتمدة','ساعات معتمدة','ساعات قيد الموافقة','أيام مخصومة'].map(h => (
+                        {['ت','الموظف','الرقم','القسم/الشعبة','إجمالي الطلبات','معتمدة','ساعات معتمدة','ساعات قيد الموافقة','أيام مخصومة'].map(h => (
                           <th key={h} className="text-right py-2 px-3 font-semibold">{h}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {edmData.groups.map((g) => (
+                      {edmData.groups.map((g, idx) => (
                         <tr key={g.employee_id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-white/40 dark:hover:bg-slate-800/40" data-testid={`edm-row-${g.employee_id}`}>
+                          <td className="py-2 px-3 font-mono text-slate-500">{idx + 1}</td>
                           <td className="py-2 px-3 font-semibold">{g.employee_name}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">{g.employee_number}</td>
                           <td className="py-2 px-3 text-slate-600">{g.department_name}</td>
