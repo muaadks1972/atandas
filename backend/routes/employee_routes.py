@@ -343,14 +343,35 @@ class PasswordReset(BaseModel):
 @router.post("/{employee_id}/reset-password")
 async def reset_employee_password(employee_id: str, data: PasswordReset, request: Request):
     db = request.state.db
-    admin = await get_current_user(request)
-    if admin.role != UserRole.ADMIN:
-        raise HTTPException(status_code=403, detail="ليس لديك صلاحية")
+    actor = await get_current_user(request)
+
     if len(data.new_password) < 6:
         raise HTTPException(status_code=400, detail="كلمة المرور يجب أن تكون 6 أحرف على الأقل")
+
     employee = await db.users.find_one({"id": employee_id}, {"_id": 0})
     if not employee:
         raise HTTPException(status_code=404, detail="الموظف غير موجود")
+
+    # Permission scoping:
+    # - Admin: any employee
+    # - Department Manager: only employees within the same department
+    # - Independent Section Head (رئيس_شعبة whose section has no department_id): only employees in that section
+    allowed = False
+    if actor.role == UserRole.ADMIN:
+        allowed = True
+    elif actor.role == UserRole.DEPARTMENT_MANAGER:
+        if actor.department_id and employee.get("department_id") == actor.department_id:
+            allowed = True
+    elif actor.role == UserRole.SECTION_MANAGER:
+        if actor.section_id:
+            section = await db.sections.find_one({"id": actor.section_id}, {"_id": 0})
+            is_independent = bool(section) and not section.get("department_id")
+            if is_independent and employee.get("section_id") == actor.section_id:
+                allowed = True
+
+    if not allowed:
+        raise HTTPException(status_code=403, detail="ليس لديك صلاحية إعادة تعيين كلمة مرور هذا الموظف")
+
     await db.users.update_one(
         {"id": employee_id},
         {"$set": {
@@ -358,5 +379,5 @@ async def reset_employee_password(employee_id: str, data: PasswordReset, request
             "plain_password": data.new_password
         }}
     )
-    await log_audit(db, admin.id, "إعادة_تعيين_كلمة_مرور", f"للموظف: {employee['full_name']}", request)
+    await log_audit(db, actor.id, "إعادة_تعيين_كلمة_مرور", f"للموظف: {employee['full_name']}", request)
     return {"message": "تم تعيين كلمة المرور بنجاح"}

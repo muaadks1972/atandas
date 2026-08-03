@@ -24,7 +24,7 @@ const Sidebar = () => {
     { path: '/submit-leave', label: 'تقديم إجازة لموظفين', icon: Briefcase, roles: ['إدارية_شعبة', 'إدارية_قسم', 'إدارة_عليا', 'مدير_نظام'] },
     { path: '/leave-requests', label: 'طلبات الإجازات', icon: FileText, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام'] },
     { path: '/department-manage', label: 'إدارة الوحدة', icon: Briefcase, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'إدارية_شعبة', 'إدارية_قسم'] },
-    { path: '/employees', label: 'إدارة الموظفين', icon: Users, roles: ['مدير_نظام', 'إدارة_عليا'] },
+    { path: '/employees', label: 'إدارة الموظفين', icon: Users, roles: ['مدير_نظام', 'إدارة_عليا', 'رئيس_قسم', 'رئيس_شعبة'] },
     { path: '/organization', label: 'الهيكل التنظيمي', icon: Building2, roles: ['مدير_نظام'] },
     { path: '/reports', label: 'التقارير', icon: BarChart3, roles: ['رئيس_شعبة', 'رئيس_قسم', 'إدارة_عليا', 'مدير_نظام', 'إدارية_شعبة', 'إدارية_قسم'] },
     { path: '/audit-logs', label: 'سجل التدقيق', icon: Shield, roles: ['مدير_نظام', 'إدارة_عليا'] },

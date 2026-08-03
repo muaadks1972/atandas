@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../api/axios';
 import { toast } from 'sonner';
+import { useAuth } from '../contexts/AuthContext';
 import { Users, UserPlus, Upload, Download, Pencil, Trash2, KeyRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,6 +12,8 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const EmployeesPage = () => {
+  const { user: currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'مدير_نظام';
   const [employees, setEmployees] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [sections, setSections] = useState([]);
@@ -245,6 +248,8 @@ const EmployeesPage = () => {
             <p className="text-slate-600">عرض وإدارة بيانات الموظفين ({employees.length})</p>
           </div>
           <div className="flex gap-2 flex-wrap">
+            {isAdmin && (
+            <>
             <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
               <DialogTrigger asChild>
                 <Button className="bg-primary hover:bg-primary-hover" data-testid="add-employee-button">
@@ -467,6 +472,8 @@ const EmployeesPage = () => {
                 )}
               </DialogContent>
             </Dialog>
+            </>
+            )}
           </div>
         </div>
       </div>
@@ -512,15 +519,19 @@ const EmployeesPage = () => {
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2">
-                        <Button size="sm" variant="outline" className="h-8 px-2 border-primary/40 text-primary hover:bg-primary/10" onClick={() => openEdit(employee)} data-testid={`edit-employee-${employee.id}`} title="تعديل">
-                          <Pencil size={14} />
-                        </Button>
+                        {isAdmin && (
+                          <Button size="sm" variant="outline" className="h-8 px-2 border-primary/40 text-primary hover:bg-primary/10" onClick={() => openEdit(employee)} data-testid={`edit-employee-${employee.id}`} title="تعديل">
+                            <Pencil size={14} />
+                          </Button>
+                        )}
                         <Button size="sm" variant="outline" className="h-8 px-2 border-amber-400 text-amber-700 hover:bg-amber-50" onClick={() => { setResetPasswordFor(employee); setNewPassword(''); }} data-testid={`reset-password-${employee.id}`} title="إعادة تعيين كلمة المرور">
                           <KeyRound size={14} />
                         </Button>
-                        <Button size="sm" variant="outline" className="h-8 px-2 border-red-400 text-red-700 hover:bg-red-50" onClick={() => handleDelete(employee)} data-testid={`delete-employee-${employee.id}`} title="حذف">
-                          <Trash2 size={14} />
-                        </Button>
+                        {isAdmin && (
+                          <Button size="sm" variant="outline" className="h-8 px-2 border-red-400 text-red-700 hover:bg-red-50" onClick={() => handleDelete(employee)} data-testid={`delete-employee-${employee.id}`} title="حذف">
+                            <Trash2 size={14} />
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>

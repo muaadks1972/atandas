@@ -6,6 +6,11 @@
 
 ## Implemented Features
 
+### Iteration 14 (2026-08-03) - Scoped Password Reset
+- ✅ **Scoped password reset**: `POST /api/employees/{id}/reset-password` now allows Admin (any employee), Department Manager (`رئيس_قسم`, only employees in same department), and Independent Section Head (`رئيس_شعبة` whose section has no `department_id`, only employees in same section). All other roles get 403. Verified via curl matrix (same-dept ✅, cross-dept 403, same-section ✅, cross-section 403).
+- ✅ **EmployeesPage access widened**: Sidebar entry "إدارة الموظفين" now shown to `مدير_نظام`, `إدارة_عليا`, `رئيس_قسم`, `رئيس_شعبة`. Non-admin viewers see only their scoped employees (backend GET /employees already scoped) with Add/Import/Edit/Delete buttons hidden — only the Reset Password (key) action is available.
+
+
 ### Iteration 1 (MVP)
 - Auth + admin seed + 5-level roles + basic leave workflow + KPIs + notifications + audit log
 - RTL Glassmorphism (Sidebar right, Tajawal/Cairo)
